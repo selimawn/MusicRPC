@@ -1,18 +1,22 @@
 # MusicRPC
 
-Menu bar app macOS qui affiche le morceau en cours dans **Apple Music** sur **Discord** (Rich Presence), avec pochette, progression et bouton « Écouter sur Apple Music ».
+Menu bar app macOS qui affiche le morceau en cours dans **Apple Music** sur **Discord** (Rich Presence), avec pochette, photo d'artiste, liens cliquables, progression et bouton « Écouter sur Apple Music ».
 
-- App **Swift native**, un seul process, pas d'Electron. Empreinte mémoire mesurée : **28 Mo** (footprint), ~100 Mo de RSS partagé.
+> Projet personnel, non officiel, non affilié à Apple, Discord, ni à l'application « MusicRPC » du Mac App Store. Inspiré par cette dernière.
+
+- App **Swift native**, un seul process, pas d'Electron. Empreinte mesurée : **28 Mo**.
 - Lecture d'Apple Music via `osascript` (JavaScript for Automation).
 - RPC Discord en direct sur le socket Unix local.
-- Pochette récupérée depuis l'API iTunes ; Discord la signe lui-même via une URL externe, donc **aucun token ni secret**.
+- Pochettes + photos d'artiste via l'API iTunes et la page artiste Apple Music. Discord signe les URLs externes lui-même : **aucun token ni secret**.
 - Client ID Discord par défaut : `1579233188771930112` (app « MusicRPC »).
+- L'activité envoie `name: "Apple Music"` → Discord affiche « Écoute Apple Music ».
 
 ## Build
 
 ```bash
-cd ~/Dev/MusicRPC
-make icon      # une fois : génère Resources/AppIcon.icns
+git clone https://github.com/selimawn/MusicRPC.git
+cd MusicRPC
+make icon      # une fois : génère les icônes
 make app
 open build/MusicRPC.app
 ```
@@ -28,37 +32,73 @@ open build/MusicRPC.app
 
 Si tu avais le plugin **AppleMusicRichPresence** de Vencord, désactive-le : sinon deux présences se battent.
 
+## Client ID Discord — ce n'est pas un secret
+
+Le client ID (Application ID) est **public** : c'est l'identifiant de l'application Discord qui porte la Rich Presence. Il apparaît dans les URLs OAuth et dans le RPC. Ce qui est secret, c'est le **client secret** ou un **bot token** — et cette app n'en utilise aucun.
+
+Tu peux garder l'ID par défaut ou créer ta propre application sur [discord.com/developers](https://discord.com/developers/applications), puis coller ton ID dans **Réglages → Liens & ID**. Si tu utilises l'ID par défaut, ta présence apparaîtra sous l'app « MusicRPC » avec l'icône de cette app.
+
+## Réglages
+
+Menu ♪ → **Réglages…**, `open "musicrpc://settings"`, ou `--settings` au lancement.
+
+### Général
+- Activer la Rich Presence
+- Type d'activité : **Écoute** / **Joue à**
+- Nom affiché (format) : défaut `Apple Music`
+- Détails (format) : défaut `{name}`
+- État (format) : défaut `{artist} · {album}`
+- Variables : `{name}` ou `{title}`, `{artist}` ou `{author}`, `{album}`, `{service}`
+- Barre de progression
+- Bouton « Écouter sur Apple Music »
+- Garder la présence en pause
+- Intervalle 3 / 5 / 10 s
+- Lancer au démarrage
+- Forcer la mise à jour / Autoriser l'accès à Musique
+
+### Images
+- Grande image : pochette de l'album / photo de l'artiste / logo MusicRPC / désactivée
+- Texte de la grande image (format), défaut `{album}`
+- Lien au clic : album / artiste / désactivé
+- Petite image (badge rond) : mêmes choix
+- Texte de la petite image (format), défaut `{artist}`
+- Lien au clic : album / artiste / désactivé
+- Vider le cache des pochettes
+
+### Liens & ID
+- Lien des détails : album / artiste / désactivé (défaut album)
+- Lien de l'état : album / artiste / désactivé (défaut artiste)
+- Affichage dans la liste des membres : rien / artiste / titre
+- Application ID Discord
+- Portail Discord / Réinitialiser
+
+Les liens `details_url`, `state_url`, `assets.large_url` et `assets.small_url` sont envoyés au RPC local et conservés par Discord : cliquer sur le titre, l'artiste, la pochette ou le badge ouvre la page Apple Music correspondante.
+
+## Icône Discord (optionnel)
+
+1. `Resources/AppIcon-1024.png` → [portail Discord](https://discord.com/developers/applications) → ton app → **General Information** → **App Icon**.
+2. Pour le petit badge « logo MusicRPC » : **Rich Presence → Art Assets** → uploader `Resources/AppIcon-512.png` avec la clé `music`. L'app envoie déjà `small_image: "music"` quand cette option est choisie.
+
 ## Installation
 
 ```bash
 make install
 ```
 
-Copie l'app dans `/Applications`. Active « Lancer au démarrage » depuis le menu ou les réglages.
-
-## Réglages
-
-Menu ♪ → **Réglages…**, ou `open "musicrpc://settings"` :
-
-- ID de l'app Discord
-- Pochette de l'album
-- Barre de progression
-- Bouton Apple Music
-- Garder la présence en pause
-- Intervalle de rafraîchissement (3/5/10 s)
-- Lancer au démarrage
-- Autoriser l'accès à Musique
-
-## Icône Discord (optionnel)
-
-Pour l'icône de l'app dans Discord :
-
-1. `Resources/AppIcon-1024.png` → [portail Discord](https://discord.com/developers/applications) → ton app → **General Information** → **App Icon**.
-2. Pour le petit badge sur la pochette : **Rich Presence → Art Assets** → uploader `Resources/AppIcon-512.png` avec la clé `music`. L'app envoie déjà `small_image: "music"` ; tant que l'asset n'existe pas, Discord l'ignore silencieusement.
+Copie l'app dans `/Applications`. Active « Lancer au démarrage » depuis le menu ou les réglages. Si tu déplaces l'app après avoir activé le lancement au démarrage, re-toggle le réglage (l'agent pointe vers le chemin de l'app).
 
 ## Dépannage
 
 - **« Discord introuvable »** : le client Discord desktop doit tourner. L'app réessaie toutes les 10 s.
-- **Aucune pochette** : l'API iTunes ne trouve pas le morceau (radio, import local, édition rare). Le reste de la présence fonctionne.
+- **Aucune pochette** : l'API iTunes ne trouve pas le morceau (radio, import local, édition rare). Le reste de la présence fonctionne. Utilise « Vider le cache des pochettes ».
 - **Accès à Musique refusé** : Réglages Système → Confidentialité et sécurité → Automatisation → MusicRPC → Musique. Après une recompilation ad-hoc, macOS peut redemander l'autorisation.
+- **Fenêtre réglages** : elle passe temporairement l'app en mode régulier (icône dans le Dock) puis revient en menu bar à la fermeture.
 - **Journal** : menu ♪ → **Ouvrir le journal** (`~/Library/Logs/MusicRPC.log`).
+
+## Sécurité
+
+Ne commit jamais de client secret, bot token ou token Discord. Le **client ID n'est pas un secret**. Cette app ne fait aucun appel authentifié à Discord : elle se connecte uniquement au socket RPC local du client Discord.
+
+## Licence
+
+MIT — voir [LICENSE](LICENSE).

@@ -61,11 +61,18 @@ final class PresenceEngine {
             self.emitStatus()
         }
         rpc.onActivityResponse = { object in
-            guard let data = object["data"] as? [String: Any],
-                  let assets = data["assets"] as? [String: Any],
-                  let image = assets["large_image"] as? String,
-                  image.hasPrefix("mp:") else { return }
-            Log.write("Présence OK (cover \(image.prefix(70))…)")
+            guard let data = object["data"] as? [String: Any] else { return }
+            let name = data["name"] as? String ?? "?"
+            let assets = data["assets"] as? [String: Any]
+            let image = assets?["large_image"] as? String
+            let detailsURL = data["details_url"] as? String
+            let stateURL = data["state_url"] as? String
+            let largeURL = assets?["large_url"] as? String
+            let smallURL = assets?["small_url"] as? String
+            Log.write(
+                "Présence OK: name=\(name) cover=\(image?.prefix(45) ?? "nil") " +
+                "urls=\(detailsURL != nil)/\(stateURL != nil)/\(largeURL != nil)/\(smallURL != nil)"
+            )
         }
         startTimer()
         poll()
@@ -243,29 +250,51 @@ final class PresenceEngine {
         if result.state == .paused && !prefs.showWhenPaused { return nil }
 
         var activity: [String: Any] = [:]
-        activity["details"] = truncate(result.title.isEmpty ? "Musique" : result.title, 128)
+        let serviceName = "Apple Music"
+        let name = format(prefs.nameString, track: result, fallback: serviceName)
+        activity["name"] = name.isEmpty ? serviceName : name
+        activity["type"] = prefs.activityType.rawValue
+        activity["status_display_type"] = prefs.statusDisplay.rawValue
 
-        var stateParts: [String] = []
-        if result.state == .paused {
-            stateParts.append("⏸ En pause")
+        let details = format(prefs.detailsString, track: result, fallback: "")
+        if !details.isEmpty {
+            activity["details"] = details
         }
-        if !result.artist.isEmpty {
-            stateParts.append(result.artist)
-        }
-        if !result.album.isEmpty {
-            stateParts.append(result.album)
-        }
-        activity["state"] = truncate(stateParts.isEmpty ? "Apple Music" : stateParts.joined(separator: " · "), 128)
-        activity["type"] = 2
 
-        if prefs.showArtwork, let artwork = currentArtwork {
-            let largeText = artwork.album.isEmpty ? result.album : artwork.album
-            activity["assets"] = [
-                "large_image": artwork.imageURL.absoluteString,
-                "large_text": truncate(largeText.isEmpty ? "Apple Music" : largeText, 128),
-                "small_image": "music",
-                "small_text": "Apple Music",
-            ]
+        var state = format(prefs.stateString, track: result, fallback: "")
+        if result.state == .paused && !state.isEmpty {
+            state = "⏸ " + state
+        }
+        if !state.isEmpty {
+            activity["state"] = state
+        }
+
+        if let link = linkURL(prefs.detailsLink) {
+            activity["details_url"] = link.absoluteString
+        }
+        if let link = linkURL(prefs.stateLink) {
+            activity["state_url"] = link.absoluteString
+        }
+
+        var assets: [String: Any] = [:]
+        if let large = imageValue(prefs.largeImageType) {
+            assets["large_image"] = large
+            let text = format(prefs.largeTextString, track: result, fallback: result.album)
+            if !text.isEmpty { assets["large_text"] = text }
+            if let link = linkURL(prefs.largeImageLink) {
+                assets["large_url"] = link.absoluteString
+            }
+        }
+        if let small = imageValue(prefs.smallImageType) {
+            assets["small_image"] = small
+            let text = format(prefs.smallTextString, track: result, fallback: result.artist)
+            if !text.isEmpty { assets["small_text"] = text }
+            if let link = linkURL(prefs.smallImageLink) {
+                assets["small_url"] = link.absoluteString
+            }
+        }
+        if !assets.isEmpty {
+            activity["assets"] = assets
         }
 
         if result.state == .playing,
@@ -292,6 +321,42 @@ final class PresenceEngine {
         return activity
     }
 
+    private func imageValue(_ source: ImageSource) -> String? {
+        switch source {
+        case .album:
+            return currentArtwork?.imageURL.absoluteString
+        case .artist:
+            return (currentArtwork?.artistImageURL ?? currentArtwork?.imageURL)?.absoluteString
+        case .appIcon:
+            return "music"
+        case .disabled:
+            return nil
+        }
+    }
+
+    private func linkURL(_ target: LinkTarget) -> URL? {
+        switch target {
+        case .album:
+            return currentArtwork?.albumURL ?? currentArtwork?.trackURL
+        case .artist:
+            return currentArtwork?.artistURL
+        case .disabled:
+            return nil
+        }
+    }
+
+    private func format(_ template: String, track: NowPlaying, fallback: String) -> String {
+        var text = template
+        text = text.replacingOccurrences(of: "{name}", with: track.title)
+        text = text.replacingOccurrences(of: "{title}", with: track.title)
+        text = text.replacingOccurrences(of: "{artist}", with: track.artist)
+        text = text.replacingOccurrences(of: "{author}", with: track.artist)
+        text = text.replacingOccurrences(of: "{album}", with: track.album)
+        text = text.replacingOccurrences(of: "{service}", with: "Apple Music")
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return truncate(trimmed.isEmpty ? fallback : trimmed, 128)
+    }
+
     private func fallbackTrackURL(for result: NowPlaying) -> URL? {
         let term = [result.title, result.artist]
             .filter { !$0.isEmpty }
@@ -310,14 +375,28 @@ final class PresenceEngine {
 
     private func fetchArtwork(for track: NowPlaying) {
         let key = track.trackKey
-        artworkService.lookup(for: track) { [weak self] info in
+        artworkService.lookup(for: track, needsArtistImage: prefs.needsArtistArtwork) { [weak self] info in
             guard let self, self.artworkKey == key else { return }
             self.currentArtwork = info
+            Log.write(
+                "Artwork: albumURL=\(info?.albumURL != nil) " +
+                "artistURL=\(info?.artistURL != nil) " +
+                "artistImage=\(info?.artistImageURL != nil)"
+            )
             self.emitStatus()
             if info != nil {
                 self.schedulePresence(force: true, delay: 0)
             }
         }
+    }
+
+    private func refreshArtworkIfNeeded() {
+        guard prefs.needsArtistArtwork,
+              currentArtwork?.artistImageURL == nil,
+              let track = lastResult,
+              track.hasTrack else { return }
+        artworkKey = track.trackKey
+        fetchArtwork(for: track)
     }
 
     private func schedulePresence(force: Bool, delay: TimeInterval) {
@@ -380,6 +459,7 @@ final class PresenceEngine {
             startTimer()
             connectIfNeeded(force: true)
             poll()
+            refreshArtworkIfNeeded()
             schedulePresence(force: true, delay: 0)
         } else {
             timer?.invalidate()
@@ -398,6 +478,19 @@ final class PresenceEngine {
         if prefs.enabled {
             connectIfNeeded(force: true)
         }
+        emitStatus()
+    }
+
+    func clearArtworkCache() {
+        artworkService.clearCache()
+        currentArtwork = nil
+        artworkKey = nil
+        if let track = lastResult, track.hasTrack {
+            artworkKey = track.trackKey
+            fetchArtwork(for: track)
+        }
+        lastSignature = nil
+        schedulePresence(force: true, delay: 0)
         emitStatus()
     }
 

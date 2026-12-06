@@ -16,6 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         engine.start()
 
+        if CommandLine.arguments.contains("--settings") {
+            DispatchQueue.main.async { [weak self] in
+                self?.openSettings()
+            }
+        }
+
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(systemDidWake),
