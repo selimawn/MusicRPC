@@ -9,16 +9,18 @@ enum Log {
     }()
 
     private static let queue = DispatchQueue(label: "me.selimawn.musicrpc.log")
+    private static let formatter = ISO8601DateFormatter()
 
     static func write(_ message: String) {
-        let line = "[\(ISO8601DateFormatter().string(from: Date()))] \(message)\n"
         queue.async {
             let url = URL(fileURLWithPath: path)
             if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
                let size = attrs[.size] as? NSNumber,
                size.intValue > 512 * 1024 {
-                try? FileManager.default.removeItem(at: url)
+                rotate(at: url)
             }
+
+            let line = "[\(formatter.string(from: Date()))] \(message)\n"
             if !FileManager.default.fileExists(atPath: path) {
                 FileManager.default.createFile(atPath: path, contents: nil)
             }
@@ -31,5 +33,15 @@ enum Log {
             print(message)
             #endif
         }
+    }
+
+    private static func rotate(at url: URL) {
+        let backup1 = URL(fileURLWithPath: path + ".1")
+        let backup2 = URL(fileURLWithPath: path + ".2")
+        try? FileManager.default.removeItem(at: backup2)
+        if FileManager.default.fileExists(atPath: backup1.path) {
+            try? FileManager.default.moveItem(at: backup1, to: backup2)
+        }
+        try? FileManager.default.moveItem(at: url, to: backup1)
     }
 }

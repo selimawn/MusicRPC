@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>fr</string>
+    <string>en</string>
     <key>CFBundleDisplayName</key>
     <string>MusicRPC</string>
     <key>CFBundleExecutable</key>
@@ -42,11 +42,11 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>MusicRPC lit le morceau en cours dans Musique pour l'afficher sur Discord.</string>
+    <string>MusicRPC reads the currently playing track in Music to display it on Discord.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>
-    <string>© 2026 Selim Awn — projet non officiel</string>
+    <string>© 2026 Selim Awn — unofficial project</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 </dict>

@@ -6,8 +6,8 @@ enum ActivityKind: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .listening: return "Écoute"
-        case .playing: return "Joue à"
+        case .listening: return L("settings.activity.listening")
+        case .playing: return L("settings.activity.playing")
         }
     }
 }
@@ -19,9 +19,9 @@ enum StatusDisplay: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .off: return "Rien"
-        case .artist: return "Artiste"
-        case .track: return "Titre"
+        case .off: return L("settings.status.off")
+        case .artist: return L("settings.status.artist")
+        case .track: return L("settings.status.track")
         }
     }
 }
@@ -34,10 +34,10 @@ enum ImageSource: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .album: return "Pochette de l'album"
-        case .artist: return "Photo de l'artiste"
-        case .appIcon: return "Logo MusicRPC"
-        case .disabled: return "Désactivée"
+        case .album: return L("settings.image.album")
+        case .artist: return L("settings.image.artist")
+        case .appIcon: return L("settings.image.app_icon")
+        case .disabled: return L("settings.image.disabled")
         }
     }
 }
@@ -49,9 +49,9 @@ enum LinkTarget: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .album: return "Album"
-        case .artist: return "Artiste"
-        case .disabled: return "Désactivé"
+        case .album: return L("settings.link.album")
+        case .artist: return L("settings.link.artist")
+        case .disabled: return L("settings.link.disabled")
         }
     }
 }
@@ -81,6 +81,7 @@ final class Preferences {
         static let showTimestamps = "showTimestamps"
         static let showButtons = "showButtons"
         static let showWhenPaused = "showWhenPaused"
+        static let showTrackInMenuBar = "showTrackInMenuBar"
         static let pollInterval = "pollInterval"
         static let launchAtLogin = "launchAtLogin"
     }
@@ -104,6 +105,7 @@ final class Preferences {
         Key.showTimestamps: true,
         Key.showButtons: true,
         Key.showWhenPaused: true,
+        Key.showTrackInMenuBar: false,
         Key.pollInterval: 5.0,
         Key.launchAtLogin: false,
     ]
@@ -204,6 +206,11 @@ final class Preferences {
     var showWhenPaused: Bool {
         get { defaults.bool(forKey: Key.showWhenPaused) }
         set { defaults.set(newValue, forKey: Key.showWhenPaused) }
+    }
+
+    var showTrackInMenuBar: Bool {
+        get { defaults.bool(forKey: Key.showTrackInMenuBar) }
+        set { defaults.set(newValue, forKey: Key.showTrackInMenuBar) }
     }
 
     var pollInterval: TimeInterval {

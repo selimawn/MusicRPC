@@ -4,12 +4,17 @@ Menu bar app macOS qui affiche le morceau en cours dans **Apple Music** sur **Di
 
 > Projet personnel, non officiel, non affilié à Apple, Discord, ni à l'application « MusicRPC » du Mac App Store. Inspiré par cette dernière.
 
+---
+**English** — Native macOS menu bar app that shows the current Apple Music track as Discord Rich Presence. The UI follows the system language (French/English). Build with `make app`, open `build/MusicRPC.app`, allow Automation for Music, and use the ♪ menu for settings.
+
 - App **Swift native**, un seul process, pas d'Electron. Empreinte mesurée : **28 Mo**.
 - Lecture d'Apple Music via `osascript` (JavaScript for Automation).
 - RPC Discord en direct sur le socket Unix local.
 - Pochettes + photos d'artiste via l'API iTunes et la page artiste Apple Music. Discord signe les URLs externes lui-même : **aucun token ni secret**.
 - Client ID Discord par défaut : `1579233188771930112` (app « MusicRPC »).
 - L'activité envoie `name: "Apple Music"` → Discord affiche « Écoute Apple Music ».
+- Interface **française ou anglaise** selon la langue du système (fallback anglais).
+- Option : afficher le titre du morceau dans la barre des menus.
 
 ## Build
 
@@ -52,6 +57,7 @@ Menu ♪ → **Réglages…**, `open "musicrpc://settings"`, ou `--settings` au 
 - Barre de progression
 - Bouton « Écouter sur Apple Music »
 - Garder la présence en pause
+- Afficher le titre du morceau dans la barre des menus (option, désactivé par défaut)
 - Intervalle 3 / 5 / 10 s
 - Lancer au démarrage
 - Forcer la mise à jour / Autoriser l'accès à Musique
@@ -68,11 +74,22 @@ Menu ♪ → **Réglages…**, `open "musicrpc://settings"`, ou `--settings` au 
 ### Liens & ID
 - Lien des détails : album / artiste / désactivé (défaut album)
 - Lien de l'état : album / artiste / désactivé (défaut artiste)
-- Affichage dans la liste des membres : rien / artiste / titre
+- Affichage dans la liste des membres : par défaut / artiste / titre
 - Application ID Discord
 - Portail Discord / Réinitialiser
 
 Les liens `details_url`, `state_url`, `assets.large_url` et `assets.small_url` sont envoyés au RPC local et conservés par Discord : cliquer sur le titre, l'artiste, la pochette ou le badge ouvre la page Apple Music correspondante.
+
+« Par défaut » dans la liste des membres n'envoie **pas** `status_display_type` (Discord garde son affichage habituel) ; « Artiste » envoie `1` et « Titre » envoie `2`.
+
+## Notes
+
+- En pause/arrêté, le polling ralentit à 10 s ; en lecture, il suit l'intervalle choisi.
+- Si l'artwork iTunes échoue, l'app réessaie après 30 s. « Vider le cache des pochettes » force une nouvelle récupération.
+- Une deuxième instance affiche une alerte dans l'app déjà lancée ; un double-clic sur l'app ouvre les réglages.
+- Le journal tourne : `MusicRPC.log`, `.log.1`, `.log.2` (512 Ko max par fichier).
+- Les textes de l'interface sont dans `Resources/{fr,en}.lproj` ; `InfoPlist.strings` localise aussi la demande d'automatisation Musique.
+- L'option « Lancer au démarrage » utilise un LaunchAgent (pas `SMAppService`) pour rester compatible avec un build ad-hoc hors `/Applications`.
 
 ## Icône Discord (optionnel)
 
@@ -92,7 +109,7 @@ Copie l'app dans `/Applications`. Active « Lancer au démarrage » depuis le me
 - **« Discord introuvable »** : le client Discord desktop doit tourner. L'app réessaie toutes les 10 s.
 - **Aucune pochette** : l'API iTunes ne trouve pas le morceau (radio, import local, édition rare). Le reste de la présence fonctionne. Utilise « Vider le cache des pochettes ».
 - **Accès à Musique refusé** : Réglages Système → Confidentialité et sécurité → Automatisation → MusicRPC → Musique. Après une recompilation ad-hoc, macOS peut redemander l'autorisation.
-- **Fenêtre réglages** : elle passe temporairement l'app en mode régulier (icône dans le Dock) puis revient en menu bar à la fermeture.
+- **Fenêtre réglages** : 540×788, apparaît sur le Space courant (`.canJoinAllSpaces`), passe temporairement l'app en mode régulier (icône dans le Dock) puis revient en menu bar à la fermeture.
 - **Journal** : menu ♪ → **Ouvrir le journal** (`~/Library/Logs/MusicRPC.log`).
 
 ## Sécurité

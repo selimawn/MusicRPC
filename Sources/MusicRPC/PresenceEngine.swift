@@ -29,6 +29,8 @@ final class PresenceEngine {
     private var lastResult: NowPlaying?
     private var currentArtwork: ArtworkInfo?
     private var artworkKey: String?
+    private var artworkSignature = ""
+    private var artworkRetryAt: Date?
     private var session: Session?
     private var lastSignature: String?
     private var lastSentAt: Date = .distantPast
@@ -69,9 +71,11 @@ final class PresenceEngine {
             let stateURL = data["state_url"] as? String
             let largeURL = assets?["large_url"] as? String
             let smallURL = assets?["small_url"] as? String
+            let statusDisplay = data["status_display_type"] as? Int
             Log.write(
-                "Présence OK: name=\(name) cover=\(image?.prefix(45) ?? "nil") " +
-                "urls=\(detailsURL != nil)/\(stateURL != nil)/\(largeURL != nil)/\(smallURL != nil)"
+                "Présence OK: name=\(name) cover=\(image?.prefix(40) ?? "nil") " +
+                "urls=\(detailsURL != nil)/\(stateURL != nil)/\(largeURL != nil)/\(smallURL != nil) " +
+                "status=\(statusDisplay.map(String.init) ?? "nil")"
             )
         }
         startTimer()
@@ -84,6 +88,7 @@ final class PresenceEngine {
         timer = nil
         pendingWork?.cancel()
         pendingWork = nil
+        artworkService.flushCache()
         if clear {
             rpc.disconnect(clear: true)
         }
@@ -92,9 +97,16 @@ final class PresenceEngine {
         rpc.onActivityResponse = nil
     }
 
+    private var effectivePollInterval: TimeInterval {
+        if lastResult?.state == .playing {
+            return prefs.pollInterval
+        }
+        return max(10.0, prefs.pollInterval)
+    }
+
     private func startTimer() {
         timer?.invalidate()
-        let newTimer = Timer(timeInterval: prefs.pollInterval, repeats: true) { [weak self] _ in
+        let newTimer = Timer(timeInterval: effectivePollInterval, repeats: true) { [weak self] _ in
             self?.poll()
         }
         newTimer.tolerance = 0.5
@@ -143,6 +155,8 @@ final class PresenceEngine {
             session = nil
             currentArtwork = nil
             artworkKey = nil
+            artworkSignature = ""
+            artworkRetryAt = nil
             if lastSignature != "clear" {
                 sendCurrentPresence(force: true)
             }
@@ -166,6 +180,8 @@ final class PresenceEngine {
                 session = nil
                 currentArtwork = nil
                 artworkKey = nil
+                artworkSignature = ""
+                artworkRetryAt = nil
                 if lastSignature != "clear" {
                     sendCurrentPresence(force: true)
                 }
@@ -176,14 +192,26 @@ final class PresenceEngine {
             handleTrack(result, previous: previous)
         }
 
+        if previous?.state != result.state {
+            startTimer()
+        }
         emitStatus()
     }
 
     private func handleTrack(_ result: NowPlaying, previous: NowPlaying?) {
         let key = result.trackKey
+        let now = Date()
+        let retryDue = artworkRetryAt.map { now >= $0 } ?? false
+
         if artworkKey != key {
             artworkKey = key
             currentArtwork = nil
+            artworkSignature = ""
+            artworkRetryAt = nil
+            fetchArtwork(for: result)
+        } else if currentArtwork == nil && retryDue {
+            artworkRetryAt = nil
+            artworkSignature = ""
             fetchArtwork(for: result)
         }
 
@@ -192,7 +220,8 @@ final class PresenceEngine {
         let trackChanged = previous == nil || previous!.trackKey != key
         let stateChanged = previous == nil || previous!.state != result.state
         if trackChanged {
-            schedulePresence(force: true, delay: 0.35)
+            // Leave the artwork lookup a moment to avoid a blank first card / missing links.
+            schedulePresence(force: true, delay: 1.2)
         } else if stateChanged {
             schedulePresence(force: true, delay: 0)
         } else {
@@ -254,7 +283,9 @@ final class PresenceEngine {
         let name = format(prefs.nameString, track: result, fallback: serviceName)
         activity["name"] = name.isEmpty ? serviceName : name
         activity["type"] = prefs.activityType.rawValue
-        activity["status_display_type"] = prefs.statusDisplay.rawValue
+        if prefs.statusDisplay != .off {
+            activity["status_display_type"] = prefs.statusDisplay.rawValue
+        }
 
         let details = format(prefs.detailsString, track: result, fallback: "")
         if !details.isEmpty {
@@ -263,7 +294,7 @@ final class PresenceEngine {
 
         var state = format(prefs.stateString, track: result, fallback: "")
         if result.state == .paused && !state.isEmpty {
-            state = "⏸ " + state
+            state = L("activity.paused") + " " + state
         }
         if !state.isEmpty {
             activity["state"] = state
@@ -312,7 +343,7 @@ final class PresenceEngine {
             let url = currentArtwork?.trackURL ?? fallbackTrackURL(for: result)
             if let url {
                 activity["buttons"] = [[
-                    "label": "Écouter sur Apple Music",
+                    "label": L("activity.listen"),
                     "url": url.absoluteString,
                 ]]
             }
@@ -362,7 +393,7 @@ final class PresenceEngine {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         guard !term.isEmpty else { return nil }
-        var components = URLComponents(string: "https://music.apple.com/fr/search")!
+        var components = URLComponents(string: "https://music.apple.com/\(AppLocale.countryCode.lowercased())/search")!
         components.queryItems = [URLQueryItem(name: "term", value: term)]
         return components.url
     }
@@ -377,14 +408,25 @@ final class PresenceEngine {
         let key = track.trackKey
         artworkService.lookup(for: track, needsArtistImage: prefs.needsArtistArtwork) { [weak self] info in
             guard let self, self.artworkKey == key else { return }
+
+            let signature = "\(info?.imageURL.absoluteString ?? "")|\(info?.artistImageURL?.absoluteString ?? "")"
+            let changed = signature != self.artworkSignature
             self.currentArtwork = info
+            self.artworkSignature = signature
+
+            if info != nil {
+                self.artworkRetryAt = nil
+            } else {
+                self.artworkRetryAt = Date().addingTimeInterval(30)
+            }
+
             Log.write(
                 "Artwork: albumURL=\(info?.albumURL != nil) " +
                 "artistURL=\(info?.artistURL != nil) " +
                 "artistImage=\(info?.artistImageURL != nil)"
             )
             self.emitStatus()
-            if info != nil {
+            if info != nil && changed {
                 self.schedulePresence(force: true, delay: 0)
             }
         }
@@ -429,7 +471,7 @@ final class PresenceEngine {
 
         if !force && signature == lastSignature { return }
 
-        let wait = 2.0 - Date().timeIntervalSince(lastSentAt)
+        let wait = 4.0 - Date().timeIntervalSince(lastSentAt)
         if wait > 0 {
             pendingWork?.cancel()
             let work = DispatchWorkItem { [weak self] in
@@ -451,6 +493,21 @@ final class PresenceEngine {
             rpc.setActivity(nil)
             Log.write("SET_ACTIVITY: clear")
         }
+    }
+
+    func clearArtworkCache() {
+        artworkService.clearCache()
+        currentArtwork = nil
+        artworkKey = nil
+        artworkSignature = ""
+        artworkRetryAt = nil
+        if let track = lastResult, track.hasTrack {
+            artworkKey = track.trackKey
+            fetchArtwork(for: track)
+        }
+        lastSignature = nil
+        schedulePresence(force: true, delay: 0)
+        emitStatus()
     }
 
     func preferencesDidChange() {
@@ -478,19 +535,6 @@ final class PresenceEngine {
         if prefs.enabled {
             connectIfNeeded(force: true)
         }
-        emitStatus()
-    }
-
-    func clearArtworkCache() {
-        artworkService.clearCache()
-        currentArtwork = nil
-        artworkKey = nil
-        if let track = lastResult, track.hasTrack {
-            artworkKey = track.trackKey
-            fetchArtwork(for: track)
-        }
-        lastSignature = nil
-        schedulePresence(force: true, delay: 0)
         emitStatus()
     }
 
@@ -523,10 +567,18 @@ final class PresenceEngine {
             NSWorkspace.shared.openApplication(
                 at: url,
                 configuration: NSWorkspace.OpenConfiguration()
-            ) { _, _ in }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            self?.poll()
+            ) { [weak self] _, _ in
+                DispatchQueue.main.async {
+                    self?.poll()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.poll() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.poll() }
+                }
+            }
+        } else {
+            poll()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                self?.poll()
+            }
         }
     }
 

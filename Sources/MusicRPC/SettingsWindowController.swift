@@ -17,6 +17,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     private var timestampsCheck: NSButton!
     private var buttonsCheck: NSButton!
     private var pausedCheck: NSButton!
+    private var showTitleCheck: NSButton!
     private var intervalPopup: NSPopUpButton!
     private var loginCheck: NSButton!
 
@@ -34,28 +35,19 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     private var clientIDHint: NSTextField!
 
     private let intervalValues: [TimeInterval] = [3, 5, 10]
-    private let activityOptions: [(String, ActivityKind)] = [
-        ("Écoute", .listening),
-        ("Joue à", .playing),
-    ]
-    private let statusOptions: [(String, StatusDisplay)] = [
-        ("Rien", .off),
-        ("Artiste", .artist),
-        ("Titre", .track),
-    ]
 
     init(engine: PresenceEngine) {
         self.engine = engine
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 540, height: 700),
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 760),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "Réglages MusicRPC"
+        window.title = L("settings.window_title")
         window.isReleasedWhenClosed = false
-        window.contentView = FlippedView(frame: NSRect(x: 0, y: 0, width: 540, height: 700))
-        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        window.contentView = FlippedView(frame: NSRect(x: 0, y: 0, width: 540, height: 760))
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.center()
         super.init(window: window)
         window.delegate = self
@@ -75,7 +67,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             "subviews=\(window?.contentView?.subviews.count ?? 0)"
         )
         NSApp.setActivationPolicy(.regular)
-        window?.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        window?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         if #available(macOS 14.0, *) {
@@ -89,6 +81,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             let stack = content.subviews.first
             Log.write(
                 "Réglages: visible=\(window?.isVisible ?? false) key=\(window?.isKeyWindow ?? false) " +
+                "onActiveSpace=\(window?.isOnActiveSpace ?? false) " +
+                "behavior=\(window?.collectionBehavior.rawValue ?? 0) " +
                 "content=\(content.frame) stack=\(stack?.frame ?? .zero) " +
                 "arranged=\((stack as? NSStackView)?.arrangedSubviews.count ?? -1)"
             )
@@ -122,7 +116,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         statusLabel.font = .systemFont(ofSize: 12, weight: .medium)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingTail
-        statusLabel.maximumNumberOfLines = 2
+        statusLabel.maximumNumberOfLines = 3
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         mainStack.addArrangedSubview(statusLabel)
         statusLabel.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
@@ -134,9 +128,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         tabView.addTabViewItem(makeLinksTab())
         mainStack.addArrangedSubview(tabView)
         tabView.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
-        tabView.heightAnchor.constraint(equalToConstant: 470).isActive = true
+        tabView.heightAnchor.constraint(equalToConstant: 520).isActive = true
 
-        let note = makeHint("Variables : {name} ou {title}, {artist} ou {author}, {album}, {service}. Après une recompilation ad-hoc, macOS peut redemander l'autorisation de contrôler Musique.")
+        let note = makeHint(L("settings.footer_hint"))
         note.maximumNumberOfLines = 4
         mainStack.addArrangedSubview(note)
         note.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
@@ -160,7 +154,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         let title = NSTextField(labelWithString: "MusicRPC")
         title.font = .systemFont(ofSize: 24, weight: .bold)
 
-        let subtitle = NSTextField(labelWithString: "Rich Presence Apple Music → Discord")
+        let subtitle = NSTextField(labelWithString: L("settings.subtitle"))
         subtitle.font = .systemFont(ofSize: 12)
         subtitle.textColor = .secondaryLabelColor
 
@@ -198,52 +192,61 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     private func makeGeneralTab() -> NSTabViewItem {
-        makeTab(title: "Général") { stack in
-            enabledCheck = makeCheckbox("Activer la Rich Presence", action: #selector(self.generalChanged))
+        makeTab(title: L("settings.tab.general")) { stack in
+            enabledCheck = makeCheckbox(L("settings.enable"), action: #selector(self.generalChanged))
             stack.addArrangedSubview(enabledCheck)
 
-            activityPopup = makePopup(activityOptions.map { $0.0 }, action: #selector(generalChanged))
-            stack.addArrangedSubview(makeRow("Type d'activité", activityPopup))
+            activityPopup = makePopup(ActivityKind.allCases.map { $0.title }, action: #selector(generalChanged))
+            stack.addArrangedSubview(makeRow(L("settings.activity_type"), activityPopup))
 
             nameField = addTextField(
                 to: stack,
-                label: "Nom affiché (format)",
+                label: L("settings.name_format"),
                 value: Preferences.shared.nameString,
                 placeholder: "Apple Music"
             )
             detailsField = addTextField(
                 to: stack,
-                label: "Détails (format)",
+                label: L("settings.details_format"),
                 value: Preferences.shared.detailsString,
                 placeholder: "{name}"
             )
             stateField = addTextField(
                 to: stack,
-                label: "État (format)",
+                label: L("settings.state_format"),
                 value: Preferences.shared.stateString,
                 placeholder: "{artist} · {album}"
             )
 
-            let variablesHint = makeHint("Variables : {name} ou {title}, {artist} ou {author}, {album}, {service}.")
+            let variablesHint = makeHint(L("settings.variables_hint"))
             stack.addArrangedSubview(variablesHint)
             variablesHint.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-            timestampsCheck = makeCheckbox("Afficher la barre de progression", action: #selector(generalChanged))
-            buttonsCheck = makeCheckbox("Afficher le bouton « Écouter sur Apple Music »", action: #selector(generalChanged))
-            pausedCheck = makeCheckbox("Garder la présence quand la musique est en pause", action: #selector(generalChanged))
+            timestampsCheck = makeCheckbox(L("settings.timestamps"), action: #selector(generalChanged))
+            buttonsCheck = makeCheckbox(L("settings.buttons"), action: #selector(generalChanged))
+            pausedCheck = makeCheckbox(L("settings.paused"), action: #selector(generalChanged))
+            showTitleCheck = makeCheckbox(L("settings.show_title_in_menu_bar"), action: #selector(generalChanged))
             stack.addArrangedSubview(timestampsCheck)
             stack.addArrangedSubview(buttonsCheck)
             stack.addArrangedSubview(pausedCheck)
+            stack.addArrangedSubview(showTitleCheck)
 
-            intervalPopup = makePopup(["3 secondes", "5 secondes", "10 secondes"], action: #selector(generalChanged))
-            stack.addArrangedSubview(makeRow("Rafraîchir toutes les", intervalPopup))
+            intervalPopup = makePopup(
+                [
+                    L("settings.interval.3"),
+                    L("settings.interval.5"),
+                    L("settings.interval.10"),
+                ],
+                action: #selector(generalChanged)
+            )
+            stack.addArrangedSubview(makeRow(L("settings.refresh_every"), intervalPopup))
 
-            loginCheck = makeCheckbox("Lancer MusicRPC au démarrage", action: #selector(loginChanged))
+            loginCheck = makeCheckbox(L("settings.launch_at_login"), action: #selector(loginChanged))
             stack.addArrangedSubview(loginCheck)
 
-            let refresh = NSButton(title: "Forcer la mise à jour", target: self, action: #selector(forceRefresh))
+            let refresh = NSButton(title: L("settings.force_refresh"), target: self, action: #selector(forceRefresh))
             refresh.bezelStyle = .rounded
-            let auth = NSButton(title: "Autoriser l'accès à Musique…", target: self, action: #selector(authorizeMusic))
+            let auth = NSButton(title: L("settings.authorize"), target: self, action: #selector(authorizeMusic))
             auth.bezelStyle = .rounded
             let actions = NSStackView(views: [refresh, auth])
             actions.orientation = .horizontal
@@ -253,38 +256,38 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     private func makeImagesTab() -> NSTabViewItem {
-        makeTab(title: "Images") { stack in
-            stack.addArrangedSubview(makeSectionLabel("GRANDE IMAGE"))
+        makeTab(title: L("settings.tab.images")) { stack in
+            stack.addArrangedSubview(makeSectionLabel(L("settings.large_image")))
             largeImagePopup = makePopup(ImageSource.allCases.map { $0.title }, action: #selector(imageChanged))
-            stack.addArrangedSubview(makeRow("Source", largeImagePopup))
+            stack.addArrangedSubview(makeRow(L("settings.source"), largeImagePopup))
             largeTextField = addTextField(
                 to: stack,
-                label: "Texte (format)",
+                label: L("settings.text_format"),
                 value: Preferences.shared.largeTextString,
                 placeholder: "{album}"
             )
             largeLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(imageChanged))
-            stack.addArrangedSubview(makeRow("Lien au clic", largeLinkPopup))
+            stack.addArrangedSubview(makeRow(L("settings.click_link"), largeLinkPopup))
 
             _ = makeSeparator(stack: stack)
-            stack.addArrangedSubview(makeSectionLabel("PETITE IMAGE (BADGE ROND)"))
+            stack.addArrangedSubview(makeSectionLabel(L("settings.small_image")))
             smallImagePopup = makePopup(ImageSource.allCases.map { $0.title }, action: #selector(imageChanged))
-            stack.addArrangedSubview(makeRow("Source", smallImagePopup))
+            stack.addArrangedSubview(makeRow(L("settings.source"), smallImagePopup))
             smallTextField = addTextField(
                 to: stack,
-                label: "Texte (format)",
+                label: L("settings.text_format"),
                 value: Preferences.shared.smallTextString,
                 placeholder: "{artist}"
             )
             smallLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(imageChanged))
-            stack.addArrangedSubview(makeRow("Lien au clic", smallLinkPopup))
+            stack.addArrangedSubview(makeRow(L("settings.click_link"), smallLinkPopup))
 
-            let hint = makeHint("La petite image est le rond en bas à droite de la pochette. Le logo MusicRPC nécessite l'asset « music » uploadé sur le portail Discord.")
+            let hint = makeHint(L("settings.small_image_hint"))
             stack.addArrangedSubview(hint)
             hint.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
             let clearCache = NSButton(
-                title: "Vider le cache des pochettes",
+                title: L("settings.clear_cache"),
                 target: self,
                 action: #selector(clearArtworkCache)
             )
@@ -294,19 +297,19 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     private func makeLinksTab() -> NSTabViewItem {
-        makeTab(title: "Liens & ID") { stack in
-            stack.addArrangedSubview(makeSectionLabel("LIENS"))
+        makeTab(title: L("settings.tab.links")) { stack in
+            stack.addArrangedSubview(makeSectionLabel(L("settings.links")))
             detailsLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(linksChanged))
-            stack.addArrangedSubview(makeRow("Texte des détails", detailsLinkPopup))
+            stack.addArrangedSubview(makeRow(L("settings.details_link"), detailsLinkPopup))
             stateLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(linksChanged))
-            stack.addArrangedSubview(makeRow("Texte de l'état", stateLinkPopup))
-            statusPopup = makePopup(statusOptions.map { $0.0 }, action: #selector(linksChanged))
-            stack.addArrangedSubview(makeRow("Dans la liste des membres", statusPopup))
+            stack.addArrangedSubview(makeRow(L("settings.state_link"), stateLinkPopup))
+            statusPopup = makePopup(StatusDisplay.allCases.map { $0.title }, action: #selector(linksChanged))
+            stack.addArrangedSubview(makeRow(L("settings.member_list"), statusPopup))
 
             _ = makeSeparator(stack: stack)
-            stack.addArrangedSubview(makeSectionLabel("DISCORD"))
+            stack.addArrangedSubview(makeSectionLabel(L("settings.discord")))
 
-            let idLabel = NSTextField(labelWithString: "Application ID")
+            let idLabel = NSTextField(labelWithString: L("settings.application_id"))
             idLabel.font = .systemFont(ofSize: 11, weight: .medium)
             idLabel.textColor = .secondaryLabelColor
             stack.addArrangedSubview(idLabel)
@@ -325,21 +328,21 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             stack.addArrangedSubview(clientIDField)
             clientIDField.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-            clientIDHint = makeHint("L'ID de l'app Discord (discord.com/developers). Celui par défaut fonctionne.")
+            clientIDHint = makeHint(L("settings.client_id_hint"))
             clientIDHint.maximumNumberOfLines = 2
             stack.addArrangedSubview(clientIDHint)
             clientIDHint.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-            let portal = NSButton(title: "Portail Discord…", target: self, action: #selector(openDiscordPortal))
+            let portal = NSButton(title: L("settings.portal"), target: self, action: #selector(openDiscordPortal))
             portal.bezelStyle = .rounded
-            let reset = NSButton(title: "Réinitialiser les réglages…", target: self, action: #selector(resetPreferences))
+            let reset = NSButton(title: L("settings.reset"), target: self, action: #selector(resetPreferences))
             reset.bezelStyle = .rounded
             let actions = NSStackView(views: [portal, reset])
             actions.orientation = .horizontal
             actions.spacing = 8
             stack.addArrangedSubview(actions)
 
-            let note = makeHint("Astuce : si tu utilises encore le plugin AppleMusicRichPresence de Vencord, désactive-le pour éviter deux présences.")
+            let note = makeHint(L("settings.vencord_hint"))
             stack.addArrangedSubview(note)
             note.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -427,7 +430,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         let p = Preferences.shared
 
         enabledCheck.state = p.enabled ? .on : .off
-        if let index = activityOptions.firstIndex(where: { $0.1 == p.activityType }) {
+        if let index = ActivityKind.allCases.firstIndex(of: p.activityType) {
             activityPopup.selectItem(at: index)
         }
         nameField.stringValue = p.nameString
@@ -436,6 +439,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         timestampsCheck.state = p.showTimestamps ? .on : .off
         buttonsCheck.state = p.showButtons ? .on : .off
         pausedCheck.state = p.showWhenPaused ? .on : .off
+        showTitleCheck.state = p.showTrackInMenuBar ? .on : .off
         if let index = intervalValues.firstIndex(where: { abs($0 - p.pollInterval) < 0.5 }) {
             intervalPopup.selectItem(at: index)
         } else {
@@ -452,7 +456,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
         detailsLinkPopup.selectItem(at: p.detailsLink.rawValue)
         stateLinkPopup.selectItem(at: p.stateLink.rawValue)
-        if let index = statusOptions.firstIndex(where: { $0.1 == p.statusDisplay }) {
+        if let index = StatusDisplay.allCases.firstIndex(of: p.statusDisplay) {
             statusPopup.selectItem(at: index)
         }
         clientIDField.stringValue = p.clientID
@@ -467,13 +471,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         p.showTimestamps = timestampsCheck.state == .on
         p.showButtons = buttonsCheck.state == .on
         p.showWhenPaused = pausedCheck.state == .on
+        p.showTrackInMenuBar = showTitleCheck.state == .on
 
         let intervalIndex = max(0, min(intervalValues.count - 1, intervalPopup.indexOfSelectedItem))
         p.pollInterval = intervalValues[intervalIndex]
 
         let activityIndex = activityPopup.indexOfSelectedItem
-        if activityOptions.indices.contains(activityIndex) {
-            p.activityType = activityOptions[activityIndex].1
+        if ActivityKind.allCases.indices.contains(activityIndex) {
+            p.activityType = ActivityKind.allCases[activityIndex]
         }
 
         p.largeImageType = ImageSource(rawValue: largeImagePopup.indexOfSelectedItem) ?? .album
@@ -488,8 +493,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         p.stateLink = LinkTarget(rawValue: stateLinkPopup.indexOfSelectedItem) ?? .artist
 
         let statusIndex = statusPopup.indexOfSelectedItem
-        if statusOptions.indices.contains(statusIndex) {
-            p.statusDisplay = statusOptions[statusIndex].1
+        if StatusDisplay.allCases.indices.contains(statusIndex) {
+            p.statusDisplay = StatusDisplay.allCases[statusIndex]
         }
     }
 
@@ -498,29 +503,29 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         var parts: [String] = []
 
         if !status.enabled {
-            parts.append("Rich Presence désactivée")
+            parts.append(L("settings.status.disabled"))
         } else {
             switch status.rpcState {
             case .ready:
-                parts.append("Connecté à Discord")
+                parts.append(L("settings.status.connected"))
             case .connecting:
-                parts.append("Connexion à Discord…")
+                parts.append(L("settings.status.connecting"))
             case .disconnected:
-                parts.append("Discord introuvable")
+                parts.append(L("settings.status.disconnected"))
             }
         }
 
         if status.automationDenied {
-            parts.append("accès à Musique refusé")
+            parts.append(L("settings.status.automation_denied"))
         } else if let track = status.nowPlaying, track.hasTrack {
-            parts.append(track.state == .paused ? "en pause" : "en lecture")
+            parts.append(track.state == .paused ? L("settings.status.paused") : L("settings.status.playing"))
             parts.append("\(track.title) — \(track.artist)")
         } else if status.enabled {
-            parts.append("Musique fermée")
+            parts.append(L("settings.status.music_closed"))
         }
 
         if let error = status.lastError, !status.automationDenied {
-            parts.append(error)
+            parts.append(LF("settings.error_format", error))
         }
 
         statusLabel.stringValue = parts.joined(separator: " · ")
@@ -559,8 +564,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         guard LaunchAtLogin.setEnabled(desired) else {
             loginCheck.state = desired ? .off : .on
             let alert = NSAlert()
-            alert.messageText = "Impossible de modifier le démarrage automatique"
-            alert.informativeText = "Copie MusicRPC.app dans /Applications, puis réessaie."
+            alert.messageText = L("alert.login.title")
+            alert.informativeText = L("alert.login.message")
             alert.runModal()
             return
         }
@@ -592,10 +597,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
     @objc private func resetPreferences() {
         let alert = NSAlert()
-        alert.messageText = "Réinitialiser les réglages ?"
-        alert.informativeText = "Les formats, images, liens et options reviennent aux valeurs par défaut. L'ID Discord et le lancement au démarrage ne changent pas."
-        alert.addButton(withTitle: "Réinitialiser")
-        alert.addButton(withTitle: "Annuler")
+        alert.messageText = L("alert.reset.title")
+        alert.informativeText = L("alert.reset.message")
+        alert.addButton(withTitle: L("alert.reset.confirm"))
+        alert.addButton(withTitle: L("alert.reset.cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         Preferences.shared.reset()
@@ -619,11 +624,11 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         guard value.count >= 15,
               value.count <= 22,
               value.allSatisfy({ $0.isNumber }) else {
-            clientIDHint.stringValue = "ID invalide : uniquement des chiffres, 15 à 22 caractères."
+            clientIDHint.stringValue = L("settings.client_id_invalid")
             clientIDHint.textColor = .systemRed
             return
         }
-        clientIDHint.stringValue = "L'ID de l'app Discord (discord.com/developers). Celui par défaut fonctionne."
+        clientIDHint.stringValue = L("settings.client_id_hint")
         clientIDHint.textColor = .tertiaryLabelColor
         if Preferences.shared.clientID != value {
             Preferences.shared.clientID = value

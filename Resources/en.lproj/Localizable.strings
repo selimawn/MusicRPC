@@ -1,0 +1,101 @@
+/* MusicRPC — English */
+
+"common.ok" = "OK";
+
+"alert.already_running.title" = "MusicRPC is already running";
+"alert.already_running.message" = "Click the ♪ icon in the menu bar. If you can't see it, open Settings from the menu.";
+"alert.login.title" = "Could not change launch at login";
+"alert.login.message" = "Copy MusicRPC.app into /Applications, then try again.";
+"alert.reset.title" = "Reset settings?";
+"alert.reset.message" = "Formats, images, links and options return to their defaults. The Discord ID and launch at login do not change.";
+"alert.reset.confirm" = "Reset";
+"alert.reset.cancel" = "Cancel";
+
+"menu.no_music" = "No music playing";
+"menu.paused" = "Paused";
+"menu.rpc.disabled" = "Rich Presence disabled";
+"menu.rpc.ready" = "● Connected to Discord";
+"menu.rpc.connecting" = "○ Connecting to Discord…";
+"menu.rpc.disconnected" = "○ Discord not found";
+"menu.authorize_music" = "Authorize access to Music…";
+"menu.error_format" = "Error: %@";
+"menu.enable" = "Enable Rich Presence";
+"menu.launch_at_login" = "Launch at login";
+"menu.settings" = "Settings…";
+"menu.portal" = "Discord portal…";
+"menu.open_music" = "Open Apple Music";
+"menu.open_log" = "Open log";
+"menu.quit" = "Quit MusicRPC";
+
+"tooltip.disabled" = "disabled";
+"tooltip.no_music" = "nothing playing";
+
+"settings.window_title" = "MusicRPC Settings";
+"settings.subtitle" = "Your Apple Music, live on Discord.";
+"settings.tab.general" = "General";
+"settings.tab.images" = "Images";
+"settings.tab.links" = "Links & ID";
+
+"settings.enable" = "Enable Rich Presence";
+"settings.activity_type" = "Activity type";
+"settings.activity.listening" = "Listening";
+"settings.activity.playing" = "Playing";
+"settings.name_format" = "Display name (format)";
+"settings.details_format" = "Details (format)";
+"settings.state_format" = "State (format)";
+"settings.variables_hint" = "Variables: {name} or {title}, {artist} or {author}, {album}, {service}.";
+"settings.timestamps" = "Show progress bar";
+"settings.buttons" = "Show the “Listen on Apple Music” button";
+"settings.paused" = "Keep presence while music is paused";
+"settings.show_title_in_menu_bar" = "Show track title in the menu bar";
+"settings.refresh_every" = "Refresh every";
+"settings.interval.3" = "3 seconds";
+"settings.interval.5" = "5 seconds";
+"settings.interval.10" = "10 seconds";
+"settings.launch_at_login" = "Launch MusicRPC at login";
+"settings.force_refresh" = "Force refresh";
+"settings.authorize" = "Authorize access to Music…";
+
+"settings.large_image" = "LARGE IMAGE";
+"settings.small_image" = "SMALL IMAGE (ROUND BADGE)";
+"settings.source" = "Source";
+"settings.text_format" = "Text (format)";
+"settings.click_link" = "Click link";
+"settings.image.album" = "Album artwork";
+"settings.image.artist" = "Artist photo";
+"settings.image.app_icon" = "MusicRPC logo";
+"settings.image.disabled" = "Disabled";
+"settings.link.album" = "Album";
+"settings.link.artist" = "Artist";
+"settings.link.disabled" = "Disabled";
+"settings.small_image_hint" = "The small image is the round badge at the bottom-right of the artwork. The MusicRPC logo requires the “music” asset uploaded on the Discord portal.";
+"settings.clear_cache" = "Clear artwork cache";
+
+"settings.links" = "LINKS";
+"settings.details_link" = "Details text link";
+"settings.state_link" = "State text link";
+"settings.member_list" = "In the member list";
+"settings.status.off" = "Default";
+"settings.status.artist" = "Artist";
+"settings.status.track" = "Track";
+"settings.discord" = "DISCORD";
+"settings.application_id" = "Application ID";
+"settings.client_id_hint" = "The Discord app ID (discord.com/developers). The default one works.";
+"settings.client_id_invalid" = "Invalid ID: digits only, 15 to 22 characters.";
+"settings.portal" = "Discord portal…";
+"settings.reset" = "Reset settings…";
+"settings.vencord_hint" = "Tip: if you still use Vencord's AppleMusicRichPresence plugin, disable it to avoid two presences.";
+"settings.footer_hint" = "After an ad-hoc rebuild, macOS may ask again for permission to control Music.";
+
+"settings.status.disabled" = "Rich Presence disabled";
+"settings.status.connected" = "Connected to Discord";
+"settings.status.connecting" = "Connecting to Discord…";
+"settings.status.disconnected" = "Discord not found";
+"settings.status.automation_denied" = "Music access denied";
+"settings.status.paused" = "paused";
+"settings.status.playing" = "playing";
+"settings.status.music_closed" = "Music closed";
+"settings.error_format" = "Error: %@";
+
+"activity.listen" = "Listen on Apple Music";
+"activity.paused" = "⏸ Paused";

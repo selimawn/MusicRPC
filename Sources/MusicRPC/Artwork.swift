@@ -10,6 +10,11 @@ struct ArtworkInfo {
 }
 
 final class ArtworkService {
+    private struct CacheItem {
+        var info: ArtworkInfo
+        var savedAt: Double
+    }
+
     private struct CacheEntry: Codable {
         var imageURL: String
         var artistImageURL: String?
@@ -37,10 +42,11 @@ final class ArtworkService {
     private let queue = DispatchQueue(label: "me.selimawn.musicrpc.artwork", qos: .utility)
     private let session: URLSession
     private let cacheURL: URL
-    private var cache: [String: ArtworkInfo] = [:]
+    private var cache: [String: CacheItem] = [:]
     private var inFlight: [String: [(ArtworkInfo?) -> Void]] = [:]
     private var artistImageCache: [String: URL] = [:]
-    private var artistImageFailed: Set<String> = []
+    private var artistImageFailed: [String: Date] = [:]
+    private var saveWorkItem: DispatchWorkItem?
 
     init() {
         let dir = FileManager.default.homeDirectoryForCurrentUser
@@ -64,9 +70,14 @@ final class ArtworkService {
         let key = track.trackKey
         queue.async {
             if let cached = self.cache[key] {
-                DispatchQueue.main.async { completion(cached) }
+                var refreshed = cached
+                refreshed.savedAt = Date().timeIntervalSince1970
+                self.cache[key] = refreshed
+                self.scheduleSave()
 
-                if cached.artistURL == nil {
+                DispatchQueue.main.async { completion(cached.info) }
+
+                if cached.info.artistURL == nil {
                     if self.inFlight[key] != nil {
                         self.inFlight[key]?.append(completion)
                     } else {
@@ -77,13 +88,14 @@ final class ArtworkService {
                 }
 
                 if needsArtistImage,
-                   cached.artistImageURL == nil,
-                   let artistURL = cached.artistURL {
+                   cached.info.artistImageURL == nil,
+                   let artistURL = cached.info.artistURL {
                     self.inFlight[key, default: []].append(completion)
                     self.resolveArtistImage(artistURL: artistURL, cacheKey: key)
                 }
                 return
             }
+
             if self.inFlight[key] != nil {
                 self.inFlight[key]?.append(completion)
                 return
@@ -95,10 +107,20 @@ final class ArtworkService {
 
     func clearCache() {
         queue.async {
+            self.saveWorkItem?.cancel()
+            self.saveWorkItem = nil
             self.cache.removeAll()
             self.artistImageCache.removeAll()
             self.artistImageFailed.removeAll()
             try? FileManager.default.removeItem(at: self.cacheURL)
+        }
+    }
+
+    func flushCache() {
+        queue.sync {
+            self.saveWorkItem?.cancel()
+            self.saveWorkItem = nil
+            self.saveCacheNow()
         }
     }
 
@@ -111,10 +133,15 @@ final class ArtworkService {
             return
         }
 
-        request(term: term, country: "FR") { [weak self] items in
+        let primaryCountry = AppLocale.countryCode
+        request(term: term, country: primaryCountry) { [weak self] items in
             guard let self else { return }
             if !items.isEmpty {
                 self.finish(track: track, key: key, items: items, needsArtistImage: needsArtistImage)
+                return
+            }
+            if primaryCountry.uppercased() == "US" {
+                self.finish(track: track, key: key, items: [], needsArtistImage: needsArtistImage)
                 return
             }
             self.request(term: term, country: "US") { itemsUS in
@@ -160,13 +187,12 @@ final class ArtworkService {
     ) {
         queue.async {
             guard let info = self.makeInfo(track: track, items: items) else {
-                let callbacks = self.inFlight.removeValue(forKey: key) ?? []
-                DispatchQueue.main.async { callbacks.forEach { $0(nil) } }
+                self.finishCallbacks(cacheKey: key, info: nil)
                 return
             }
 
-            self.cache[key] = info
-            self.saveCache()
+            self.cache[key] = CacheItem(info: info, savedAt: Date().timeIntervalSince1970)
+            self.scheduleSave()
 
             let callbacks = self.inFlight[key] ?? []
             DispatchQueue.main.async { callbacks.forEach { $0(info) } }
@@ -181,32 +207,26 @@ final class ArtworkService {
         }
     }
 
-    private func makeInfo(track: NowPlaying, items: [ITunesItem]) -> ArtworkInfo? {
-        guard let chosen = choose(track: track, items: items),
-              let artwork = chosen.artworkUrl100,
-              let imageURL = URL(string: artwork.replacingOccurrences(of: "100x100", with: "600x600")) else {
-            return nil
-        }
-        return ArtworkInfo(
-            imageURL: imageURL,
-            artistImageURL: nil,
-            trackURL: url(chosen.trackViewUrl),
-            albumURL: url(chosen.collectionViewUrl),
-            artistURL: url(chosen.artistViewUrl),
-            album: chosen.collectionName ?? track.album
-        )
+    private func finishCallbacks(cacheKey: String, info: ArtworkInfo?) {
+        let callbacks = inFlight.removeValue(forKey: cacheKey) ?? []
+        guard !callbacks.isEmpty else { return }
+        DispatchQueue.main.async { callbacks.forEach { $0(info) } }
     }
 
     private func resolveArtistImage(artistURL: URL, cacheKey: String) {
         let artistKey = artistURL.absoluteString
+
         if let imageURL = artistImageCache[artistKey] {
             applyArtistImage(imageURL, cacheKey: cacheKey)
             return
         }
-        if artistImageFailed.contains(artistKey) {
-            inFlight.removeValue(forKey: cacheKey)
+
+        if let failedAt = artistImageFailed[artistKey],
+           Date().timeIntervalSince(failedAt) < 24 * 3600 {
+            finishCallbacks(cacheKey: cacheKey, info: cache[cacheKey]?.info)
             return
         }
+        artistImageFailed.removeValue(forKey: artistKey)
 
         var request = URLRequest(url: artistURL)
         request.timeoutInterval = 12
@@ -226,30 +246,45 @@ final class ArtworkService {
                     self.artistImageCache[artistKey] = imageURL
                     self.applyArtistImage(imageURL, cacheKey: cacheKey)
                 } else {
-                    self.artistImageFailed.insert(artistKey)
-                    self.inFlight.removeValue(forKey: cacheKey)
+                    self.artistImageFailed[artistKey] = Date()
+                    self.finishCallbacks(cacheKey: cacheKey, info: self.cache[cacheKey]?.info)
                 }
             }
         }.resume()
     }
 
     private func applyArtistImage(_ imageURL: URL, cacheKey: String) {
-        guard let info = cache[cacheKey] else {
-            inFlight.removeValue(forKey: cacheKey)
+        guard let item = cache[cacheKey] else {
+            finishCallbacks(cacheKey: cacheKey, info: nil)
             return
         }
         let updated = ArtworkInfo(
-            imageURL: info.imageURL,
+            imageURL: item.info.imageURL,
             artistImageURL: imageURL,
-            trackURL: info.trackURL,
-            albumURL: info.albumURL,
-            artistURL: info.artistURL,
-            album: info.album
+            trackURL: item.info.trackURL,
+            albumURL: item.info.albumURL,
+            artistURL: item.info.artistURL,
+            album: item.info.album
         )
-        cache[cacheKey] = updated
-        saveCache()
-        let callbacks = inFlight.removeValue(forKey: cacheKey) ?? []
-        DispatchQueue.main.async { callbacks.forEach { $0(updated) } }
+        cache[cacheKey] = CacheItem(info: updated, savedAt: Date().timeIntervalSince1970)
+        scheduleSave()
+        finishCallbacks(cacheKey: cacheKey, info: updated)
+    }
+
+    private func makeInfo(track: NowPlaying, items: [ITunesItem]) -> ArtworkInfo? {
+        guard let chosen = choose(track: track, items: items),
+              let artwork = chosen.artworkUrl100,
+              let imageURL = URL(string: artwork.replacingOccurrences(of: "100x100", with: "600x600")) else {
+            return nil
+        }
+        return ArtworkInfo(
+            imageURL: imageURL,
+            artistImageURL: nil,
+            trackURL: url(chosen.trackViewUrl),
+            albumURL: url(chosen.collectionViewUrl),
+            artistURL: url(chosen.artistViewUrl),
+            album: chosen.collectionName ?? track.album
+        )
     }
 
     private static func parseOGImage(_ html: String) -> URL? {
@@ -303,12 +338,24 @@ final class ArtworkService {
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
             .replacingOccurrences(of: "’", with: "'")
             .components(separatedBy: .whitespacesAndNewlines)
-            .joined()
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     private func url(_ string: String?) -> URL? {
         guard let string, !string.isEmpty else { return nil }
         return URL(string: string)
+    }
+
+    private func scheduleSave() {
+        saveWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.saveWorkItem = nil
+            self.saveCacheNow()
+        }
+        saveWorkItem = work
+        queue.asyncAfter(deadline: .now() + 2, execute: work)
     }
 
     private func loadCache() {
@@ -319,28 +366,31 @@ final class ArtworkService {
         let cutoff = Date().timeIntervalSince1970 - 30 * 24 * 3600
         for (key, entry) in entries where entry.savedAt > cutoff {
             guard let imageURL = URL(string: entry.imageURL) else { continue }
-            cache[key] = ArtworkInfo(
-                imageURL: imageURL,
-                artistImageURL: url(entry.artistImageURL),
-                trackURL: url(entry.trackURL),
-                albumURL: url(entry.albumURL),
-                artistURL: url(entry.artistURL),
-                album: entry.album
+            cache[key] = CacheItem(
+                info: ArtworkInfo(
+                    imageURL: imageURL,
+                    artistImageURL: url(entry.artistImageURL),
+                    trackURL: url(entry.trackURL),
+                    albumURL: url(entry.albumURL),
+                    artistURL: url(entry.artistURL),
+                    album: entry.album
+                ),
+                savedAt: entry.savedAt
             )
         }
     }
 
-    private func saveCache() {
+    private func saveCacheNow() {
         if cache.count > 200 {
-            let keysToRemove = Array(cache.keys.prefix(cache.count - 200))
-            for key in keysToRemove {
+            let sorted = cache.sorted { $0.value.savedAt < $1.value.savedAt }
+            for (key, _) in sorted.prefix(cache.count - 200) {
                 cache.removeValue(forKey: key)
             }
         }
 
-        let now = Date().timeIntervalSince1970
         var entries: [String: CacheEntry] = [:]
-        for (key, info) in cache {
+        for (key, item) in cache {
+            let info = item.info
             entries[key] = CacheEntry(
                 imageURL: info.imageURL.absoluteString,
                 artistImageURL: info.artistImageURL?.absoluteString,
@@ -348,11 +398,18 @@ final class ArtworkService {
                 albumURL: info.albumURL?.absoluteString,
                 artistURL: info.artistURL?.absoluteString,
                 album: info.album,
-                savedAt: now
+                savedAt: item.savedAt
             )
         }
-        if let data = try? JSONEncoder().encode(entries) {
-            try? data.write(to: cacheURL, options: .atomic)
+
+        guard let data = try? JSONEncoder().encode(entries) else {
+            Log.write("Artwork cache: encode failed")
+            return
+        }
+        do {
+            try data.write(to: cacheURL, options: .atomic)
+        } catch {
+            Log.write("Artwork cache: write failed: \(error)")
         }
     }
 }

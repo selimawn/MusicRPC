@@ -16,6 +16,8 @@ bundle: build
 	cp ".build/release/$(APP_NAME)" "$(APP)/Contents/MacOS/$(APP_NAME)"
 	cp "Resources/Info.plist" "$(APP)/Contents/Info.plist"
 	if [ -f "Resources/AppIcon.icns" ]; then cp "Resources/AppIcon.icns" "$(APP)/Contents/Resources/AppIcon.icns"; fi
+	if [ -d "Resources/en.lproj" ]; then cp -R "Resources/en.lproj" "$(APP)/Contents/Resources/"; fi
+	if [ -d "Resources/fr.lproj" ]; then cp -R "Resources/fr.lproj" "$(APP)/Contents/Resources/"; fi
 	codesign --force --sign - --identifier "$(BUNDLE_ID)" "$(APP)"
 	@echo "Built $(APP)"
 
