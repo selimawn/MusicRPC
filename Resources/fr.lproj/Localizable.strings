@@ -63,12 +63,11 @@
 "settings.click_link" = "Lien au clic";
 "settings.image.album" = "Pochette de l'album";
 "settings.image.artist" = "Photo de l'artiste";
-"settings.image.app_icon" = "Logo MusicRPC";
 "settings.image.disabled" = "Désactivée";
 "settings.link.album" = "Album";
 "settings.link.artist" = "Artiste";
 "settings.link.disabled" = "Désactivé";
-"settings.small_image_hint" = "La petite image est le rond en bas à droite de la pochette. Le logo MusicRPC nécessite l'asset « music » uploadé sur le portail Discord.";
+"settings.small_image_hint" = "La petite image est le rond en bas à droite de la pochette.";
 "settings.clear_cache" = "Vider le cache des pochettes";
 
 "settings.links" = "LIENS";

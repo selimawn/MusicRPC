@@ -34,6 +34,9 @@ final class PresenceEngine {
     private var session: Session?
     private var lastSignature: String?
     private var lastSentAt: Date = .distantPast
+    private var lastSentHadLargeImage = false
+    private var lastSentHadSmallImage = false
+    private var presenceGeneration = 0
     private var pendingWork: DispatchWorkItem?
     private var lastConnectAttempt: Date = .distantPast
     private var automationDenied = false
@@ -72,10 +75,14 @@ final class PresenceEngine {
             let largeURL = assets?["large_url"] as? String
             let smallURL = assets?["small_url"] as? String
             let statusDisplay = data["status_display_type"] as? Int
+            let buttons = data["buttons"] as? [String] ?? []
+            let metadata = data["metadata"] as? [String: Any]
+            let buttonURLs = metadata?["button_urls"] as? [String] ?? []
             Log.write(
                 "Présence OK: name=\(name) cover=\(image?.prefix(40) ?? "nil") " +
                 "urls=\(detailsURL != nil)/\(stateURL != nil)/\(largeURL != nil)/\(smallURL != nil) " +
-                "status=\(statusDisplay.map(String.init) ?? "nil")"
+                "status=\(statusDisplay.map(String.init) ?? "nil") " +
+                "buttons=\(buttons.count)/\(buttonURLs.count)"
             )
         }
         startTimer()
@@ -358,8 +365,6 @@ final class PresenceEngine {
             return currentArtwork?.imageURL.absoluteString
         case .artist:
             return (currentArtwork?.artistImageURL ?? currentArtwork?.imageURL)?.absoluteString
-        case .appIcon:
-            return "music"
         case .disabled:
             return nil
         }
@@ -486,11 +491,34 @@ final class PresenceEngine {
 
         lastSentAt = Date()
         lastSignature = signature
+        presenceGeneration += 1
+        let generation = presenceGeneration
+
+        let newAssets = activity?["assets"] as? [String: Any]
+        let newLarge = newAssets?["large_image"] != nil
+        let newSmall = newAssets?["small_image"] != nil
+        let mustClear = (lastSentHadLargeImage && !newLarge) || (lastSentHadSmallImage && !newSmall)
+
         if let activity {
-            rpc.setActivity(activity)
-            Log.write("SET_ACTIVITY: \(activity["details"] as? String ?? "?")")
+            if mustClear {
+                rpc.setActivity(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    guard let self, self.presenceGeneration == generation else { return }
+                    self.rpc.setActivity(activity)
+                    self.lastSentHadLargeImage = newLarge
+                    self.lastSentHadSmallImage = newSmall
+                }
+                Log.write("SET_ACTIVITY: \(activity["details"] as? String ?? "?") (assets cleared)")
+            } else {
+                rpc.setActivity(activity)
+                lastSentHadLargeImage = newLarge
+                lastSentHadSmallImage = newSmall
+                Log.write("SET_ACTIVITY: \(activity["details"] as? String ?? "?")")
+            }
         } else {
             rpc.setActivity(nil)
+            lastSentHadLargeImage = false
+            lastSentHadSmallImage = false
             Log.write("SET_ACTIVITY: clear")
         }
     }

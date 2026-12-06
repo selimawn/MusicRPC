@@ -29,14 +29,12 @@ enum StatusDisplay: Int, CaseIterable {
 enum ImageSource: Int, CaseIterable {
     case album = 0
     case artist = 1
-    case appIcon = 2
-    case disabled = 3
+    case disabled = 2
 
     var title: String {
         switch self {
         case .album: return L("settings.image.album")
         case .artist: return L("settings.image.artist")
-        case .appIcon: return L("settings.image.app_icon")
         case .disabled: return L("settings.image.disabled")
         }
     }
@@ -164,12 +162,20 @@ final class Preferences {
     }
 
     var largeImageType: ImageSource {
-        get { ImageSource(rawValue: defaults.integer(forKey: Key.largeImageType)) ?? .album }
+        get {
+            let raw = defaults.integer(forKey: Key.largeImageType)
+            if raw == 3 { return .disabled } // ancienne valeur "disabled"
+            return ImageSource(rawValue: raw) ?? .album
+        }
         set { defaults.set(newValue.rawValue, forKey: Key.largeImageType) }
     }
 
     var smallImageType: ImageSource {
-        get { ImageSource(rawValue: defaults.integer(forKey: Key.smallImageType)) ?? .artist }
+        get {
+            let raw = defaults.integer(forKey: Key.smallImageType)
+            if raw == 3 { return .disabled } // ancienne valeur "disabled"
+            return ImageSource(rawValue: raw) ?? .artist
+        }
         set { defaults.set(newValue.rawValue, forKey: Key.smallImageType) }
     }
 

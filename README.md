@@ -63,10 +63,10 @@ Menu ♪ → **Réglages…**, `open "musicrpc://settings"`, ou `--settings` au 
 - Forcer la mise à jour / Autoriser l'accès à Musique
 
 ### Images
-- Grande image : pochette de l'album / photo de l'artiste / logo MusicRPC / désactivée
+- Grande image : pochette de l'album / photo de l'artiste / désactivée
 - Texte de la grande image (format), défaut `{album}`
 - Lien au clic : album / artiste / désactivé
-- Petite image (badge rond) : mêmes choix
+- Petite image (badge rond) : pochette de l'album / photo de l'artiste / désactivée
 - Texte de la petite image (format), défaut `{artist}`
 - Lien au clic : album / artiste / désactivé
 - Vider le cache des pochettes
@@ -88,13 +88,14 @@ Les liens `details_url`, `state_url`, `assets.large_url` et `assets.small_url` s
 - Si l'artwork iTunes échoue, l'app réessaie après 30 s. « Vider le cache des pochettes » force une nouvelle récupération.
 - Une deuxième instance affiche une alerte dans l'app déjà lancée ; un double-clic sur l'app ouvre les réglages.
 - Le journal tourne : `MusicRPC.log`, `.log.1`, `.log.2` (512 Ko max par fichier).
+- Désactiver une image envoie un clear d'activité avant la nouvelle carte, pour retirer l'ancienne image du client.
+- Selon la version de Discord, les boutons d'activité peuvent ne pas apparaître dans l'onglet **Activité** de ton propre profil ; vérifie le popout membre d'un serveur. Les liens des champs et des images restent cliquables.
 - Les textes de l'interface sont dans `Resources/{fr,en}.lproj` ; `InfoPlist.strings` localise aussi la demande d'automatisation Musique.
 - L'option « Lancer au démarrage » utilise un LaunchAgent (pas `SMAppService`) pour rester compatible avec un build ad-hoc hors `/Applications`.
 
 ## Icône Discord (optionnel)
 
-1. `Resources/AppIcon-1024.png` → [portail Discord](https://discord.com/developers/applications) → ton app → **General Information** → **App Icon**.
-2. Pour le petit badge « logo MusicRPC » : **Rich Presence → Art Assets** → uploader `Resources/AppIcon-512.png` avec la clé `music`. L'app envoie déjà `small_image: "music"` quand cette option est choisie.
+`Resources/AppIcon-1024.png` → [portail Discord](https://discord.com/developers/applications) → ton app → **General Information** → **App Icon**.
 
 ## Installation
 

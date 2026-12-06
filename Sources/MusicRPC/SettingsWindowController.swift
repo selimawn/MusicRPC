@@ -193,10 +193,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
     private func makeGeneralTab() -> NSTabViewItem {
         makeTab(title: L("settings.tab.general")) { stack in
-            enabledCheck = makeCheckbox(L("settings.enable"), action: #selector(self.generalChanged))
+            enabledCheck = makeCheckbox(L("settings.enable"), action: #selector(self.generalChanged(_:)))
             stack.addArrangedSubview(enabledCheck)
 
-            activityPopup = makePopup(ActivityKind.allCases.map { $0.title }, action: #selector(generalChanged))
+            activityPopup = makePopup(ActivityKind.allCases.map { $0.title }, action: #selector(generalChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.activity_type"), activityPopup))
 
             nameField = addTextField(
@@ -222,10 +222,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             stack.addArrangedSubview(variablesHint)
             variablesHint.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-            timestampsCheck = makeCheckbox(L("settings.timestamps"), action: #selector(generalChanged))
-            buttonsCheck = makeCheckbox(L("settings.buttons"), action: #selector(generalChanged))
-            pausedCheck = makeCheckbox(L("settings.paused"), action: #selector(generalChanged))
-            showTitleCheck = makeCheckbox(L("settings.show_title_in_menu_bar"), action: #selector(generalChanged))
+            timestampsCheck = makeCheckbox(L("settings.timestamps"), action: #selector(generalChanged(_:)))
+            buttonsCheck = makeCheckbox(L("settings.buttons"), action: #selector(generalChanged(_:)))
+            pausedCheck = makeCheckbox(L("settings.paused"), action: #selector(generalChanged(_:)))
+            showTitleCheck = makeCheckbox(L("settings.show_title_in_menu_bar"), action: #selector(generalChanged(_:)))
             stack.addArrangedSubview(timestampsCheck)
             stack.addArrangedSubview(buttonsCheck)
             stack.addArrangedSubview(pausedCheck)
@@ -237,16 +237,16 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                     L("settings.interval.5"),
                     L("settings.interval.10"),
                 ],
-                action: #selector(generalChanged)
+                action: #selector(generalChanged(_:))
             )
             stack.addArrangedSubview(makeRow(L("settings.refresh_every"), intervalPopup))
 
-            loginCheck = makeCheckbox(L("settings.launch_at_login"), action: #selector(loginChanged))
+            loginCheck = makeCheckbox(L("settings.launch_at_login"), action: #selector(loginChanged(_:)))
             stack.addArrangedSubview(loginCheck)
 
-            let refresh = NSButton(title: L("settings.force_refresh"), target: self, action: #selector(forceRefresh))
+            let refresh = NSButton(title: L("settings.force_refresh"), target: self, action: #selector(forceRefresh(_:)))
             refresh.bezelStyle = .rounded
-            let auth = NSButton(title: L("settings.authorize"), target: self, action: #selector(authorizeMusic))
+            let auth = NSButton(title: L("settings.authorize"), target: self, action: #selector(authorizeMusic(_:)))
             auth.bezelStyle = .rounded
             let actions = NSStackView(views: [refresh, auth])
             actions.orientation = .horizontal
@@ -258,7 +258,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     private func makeImagesTab() -> NSTabViewItem {
         makeTab(title: L("settings.tab.images")) { stack in
             stack.addArrangedSubview(makeSectionLabel(L("settings.large_image")))
-            largeImagePopup = makePopup(ImageSource.allCases.map { $0.title }, action: #selector(imageChanged))
+            largeImagePopup = makePopup(ImageSource.allCases.map { $0.title }, action: #selector(imageChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.source"), largeImagePopup))
             largeTextField = addTextField(
                 to: stack,
@@ -266,12 +266,12 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                 value: Preferences.shared.largeTextString,
                 placeholder: "{album}"
             )
-            largeLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(imageChanged))
+            largeLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(imageChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.click_link"), largeLinkPopup))
 
             _ = makeSeparator(stack: stack)
             stack.addArrangedSubview(makeSectionLabel(L("settings.small_image")))
-            smallImagePopup = makePopup(ImageSource.allCases.map { $0.title }, action: #selector(imageChanged))
+            smallImagePopup = makePopup(ImageSource.allCases.map { $0.title }, action: #selector(imageChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.source"), smallImagePopup))
             smallTextField = addTextField(
                 to: stack,
@@ -279,7 +279,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                 value: Preferences.shared.smallTextString,
                 placeholder: "{artist}"
             )
-            smallLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(imageChanged))
+            smallLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(imageChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.click_link"), smallLinkPopup))
 
             let hint = makeHint(L("settings.small_image_hint"))
@@ -289,7 +289,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             let clearCache = NSButton(
                 title: L("settings.clear_cache"),
                 target: self,
-                action: #selector(clearArtworkCache)
+                action: #selector(clearArtworkCache(_:))
             )
             clearCache.bezelStyle = .rounded
             stack.addArrangedSubview(clearCache)
@@ -299,11 +299,11 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     private func makeLinksTab() -> NSTabViewItem {
         makeTab(title: L("settings.tab.links")) { stack in
             stack.addArrangedSubview(makeSectionLabel(L("settings.links")))
-            detailsLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(linksChanged))
+            detailsLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(linksChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.details_link"), detailsLinkPopup))
-            stateLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(linksChanged))
+            stateLinkPopup = makePopup(LinkTarget.allCases.map { $0.title }, action: #selector(linksChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.state_link"), stateLinkPopup))
-            statusPopup = makePopup(StatusDisplay.allCases.map { $0.title }, action: #selector(linksChanged))
+            statusPopup = makePopup(StatusDisplay.allCases.map { $0.title }, action: #selector(linksChanged(_:)))
             stack.addArrangedSubview(makeRow(L("settings.member_list"), statusPopup))
 
             _ = makeSeparator(stack: stack)
@@ -324,7 +324,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             clientIDField.drawsBackground = true
             clientIDField.delegate = self
             clientIDField.target = self
-            clientIDField.action = #selector(clientIDAction)
+            clientIDField.action = #selector(clientIDAction(_:))
             stack.addArrangedSubview(clientIDField)
             clientIDField.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
@@ -333,9 +333,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             stack.addArrangedSubview(clientIDHint)
             clientIDHint.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-            let portal = NSButton(title: L("settings.portal"), target: self, action: #selector(openDiscordPortal))
+            let portal = NSButton(title: L("settings.portal"), target: self, action: #selector(openDiscordPortal(_:)))
             portal.bezelStyle = .rounded
-            let reset = NSButton(title: L("settings.reset"), target: self, action: #selector(resetPreferences))
+            let reset = NSButton(title: L("settings.reset"), target: self, action: #selector(resetPreferences(_:)))
             reset.bezelStyle = .rounded
             let actions = NSStackView(views: [portal, reset])
             actions.orientation = .horizontal
@@ -419,7 +419,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         field.bezelStyle = .roundedBezel
         field.delegate = self
         field.target = self
-        field.action = #selector(formatFieldAction)
+        field.action = #selector(formatFieldAction(_:))
         stack.addArrangedSubview(field)
         field.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         return field
@@ -539,27 +539,27 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         }
     }
 
-    @objc private func generalChanged() {
+    @objc private func generalChanged(_ sender: Any?) {
         saveAll()
         engine.preferencesDidChange()
     }
 
-    @objc private func imageChanged() {
+    @objc private func imageChanged(_ sender: Any?) {
         saveAll()
         engine.preferencesDidChange()
     }
 
-    @objc private func linksChanged() {
+    @objc private func linksChanged(_ sender: Any?) {
         saveAll()
         engine.preferencesDidChange()
     }
 
-    @objc private func formatFieldAction() {
+    @objc private func formatFieldAction(_ sender: Any?) {
         saveAll()
         engine.preferencesDidChange()
     }
 
-    @objc private func loginChanged() {
+    @objc private func loginChanged(_ sender: Any?) {
         let desired = loginCheck.state == .on
         guard LaunchAtLogin.setEnabled(desired) else {
             loginCheck.state = desired ? .off : .on
@@ -572,30 +572,30 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         Preferences.shared.launchAtLogin = desired
     }
 
-    @objc private func clientIDAction() {
+    @objc private func clientIDAction(_ sender: Any?) {
         validateClientID()
     }
 
-    @objc private func forceRefresh() {
+    @objc private func forceRefresh(_ sender: Any?) {
         engine.refresh()
     }
 
-    @objc private func clearArtworkCache() {
+    @objc private func clearArtworkCache(_ sender: Any?) {
         engine.clearArtworkCache()
     }
 
-    @objc private func authorizeMusic() {
+    @objc private func authorizeMusic(_ sender: Any?) {
         engine.requestMusicAccess()
     }
 
-    @objc private func openDiscordPortal() {
+    @objc private func openDiscordPortal(_ sender: Any?) {
         let id = Preferences.shared.clientID
         if let url = URL(string: "https://discord.com/developers/applications/\(id)/rich-presence/assets") {
             NSWorkspace.shared.open(url)
         }
     }
 
-    @objc private func resetPreferences() {
+    @objc private func resetPreferences(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = L("alert.reset.title")
         alert.informativeText = L("alert.reset.message")

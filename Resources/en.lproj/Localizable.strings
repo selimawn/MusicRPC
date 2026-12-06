@@ -63,12 +63,11 @@
 "settings.click_link" = "Click link";
 "settings.image.album" = "Album artwork";
 "settings.image.artist" = "Artist photo";
-"settings.image.app_icon" = "MusicRPC logo";
 "settings.image.disabled" = "Disabled";
 "settings.link.album" = "Album";
 "settings.link.artist" = "Artist";
 "settings.link.disabled" = "Disabled";
-"settings.small_image_hint" = "The small image is the round badge at the bottom-right of the artwork. The MusicRPC logo requires the “music” asset uploaded on the Discord portal.";
+"settings.small_image_hint" = "The small image is the round badge at the bottom-right of the artwork.";
 "settings.clear_cache" = "Clear artwork cache";
 
 "settings.links" = "LINKS";
