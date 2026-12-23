@@ -5,14 +5,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var settingsController: SettingsWindowController?
     private var lastStatus: PresenceEngine.Status?
-    private var secondInstanceObserver: NSObjectProtocol?
+    private var pendingStatus: PresenceEngine.Status?
+    private var menuIsOpen = false
+    private var lastAccessibilityHelp = ""
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMainMenu()
         setupStatusItem()
         engine.onStatus = { [weak self] status in
             guard let self else { return }
             self.lastStatus = status
-            self.updateStatusItem(status)
+            if self.menuIsOpen {
+                self.pendingStatus = status
+            } else {
+                self.updateStatusItem(status)
+            }
             self.settingsController?.update(status: status)
         }
         engine.start()
@@ -23,13 +30,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        secondInstanceObserver = DistributedNotificationCenter.default().addObserver(
-            forName: AppNotification.secondInstance,
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(showAlreadyRunningAlert),
+            name: AppNotification.secondInstance,
             object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.showAlreadyRunningAlert()
-        }
+            suspensionBehavior: .deliverImmediately
+        )
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -47,9 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let secondInstanceObserver {
-            DistributedNotificationCenter.default().removeObserver(secondInstanceObserver)
-        }
+        DistributedNotificationCenter.default().removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         engine.stop(clear: true)
         Log.write("MusicRPC terminated")
@@ -71,6 +76,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openSettings()
     }
 
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        let settingsItem = NSMenuItem(
+            title: L("menu.settings"),
+            action: #selector(openSettings),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        let quitItem = NSMenuItem(
+            title: L("menu.quit"),
+            action: #selector(quit),
+            keyEquivalent: "q"
+        )
+        quitItem.target = self
+        appMenu.addItem(quitItem)
+        appItem.submenu = appMenu
+        mainMenu.addItem(appItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: L("menu.edit"))
+        editMenu.addItem(withTitle: L("menu.undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: L("menu.redo"), action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: L("menu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L("menu.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L("menu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L("menu.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: L("menu.window"))
+        windowMenu.addItem(withTitle: L("menu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(withTitle: L("menu.miniaturize"), action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windowItem.submenu = windowMenu
+        mainMenu.addItem(windowItem)
+        NSApp.windowsMenu = windowMenu
+
+        NSApp.mainMenu = mainMenu
+    }
+
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
@@ -78,7 +129,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             image?.isTemplate = true
             button.image = image
             button.imagePosition = .imageOnly
-            button.toolTip = "MusicRPC"
+            button.toolTip = nil
+            button.setAccessibilityTitle("MusicRPC")
+            button.setAccessibilityLabel("MusicRPC")
         }
         let menu = NSMenu()
         menu.delegate = self
@@ -90,16 +143,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem.button else { return }
 
         button.appearsDisabled = !status.enabled
+        button.toolTip = nil
 
         if prefs.showTrackInMenuBar, let track = status.nowPlaying, track.hasTrack {
-            statusItem.length = NSStatusItem.variableLength
+            if statusItem.length != NSStatusItem.variableLength {
+                statusItem.length = NSStatusItem.variableLength
+            }
             let title = track.title.trimmingCharacters(in: .whitespacesAndNewlines)
             let short = title.count > 32 ? String(title.prefix(31)) + "…" : title
             let newTitle = short.isEmpty ? "" : " " + short
             if button.title != newTitle {
                 button.title = newTitle
                 button.imagePosition = .imageLeading
-                button.font = .systemFont(ofSize: 12)
+                button.font = .menuBarFont(ofSize: 12)
             }
         } else {
             if statusItem.length != NSStatusItem.squareLength {
@@ -111,15 +167,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        var tooltip = "MusicRPC"
+        var help = "MusicRPC"
         if !status.enabled {
-            tooltip += " — " + L("tooltip.disabled")
+            help += " — " + L("tooltip.disabled")
         } else if let track = status.nowPlaying, track.hasTrack {
-            tooltip += " — \(track.title) — \(track.artist)"
+            help += " — \(track.title) — \(track.artist)"
         } else {
-            tooltip += " — " + L("tooltip.no_music")
+            help += " — " + L("tooltip.no_music")
         }
-        button.toolTip = tooltip
+        if help != lastAccessibilityHelp {
+            lastAccessibilityHelp = help
+            button.setAccessibilityLabel(help)
+            button.setAccessibilityHelp(help)
+        }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        menuIsOpen = true
+        statusItem.button?.toolTip = nil
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuIsOpen = false
+        if let pendingStatus {
+            self.pendingStatus = nil
+            updateStatusItem(pendingStatus)
+        } else if let lastStatus {
+            updateStatusItem(lastStatus)
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -135,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(header)
 
         if let track = status?.nowPlaying, track.hasTrack {
-            let titleItem = NSMenuItem(title: "♪ \(track.title)", action: nil, keyEquivalent: "")
+            let titleItem = NSMenuItem(title: track.title, action: nil, keyEquivalent: "")
             titleItem.attributedTitle = NSAttributedString(
                 string: "♪ \(track.title)",
                 attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]
@@ -162,6 +237,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let paused = NSMenuItem(title: L("menu.paused"), action: nil, keyEquivalent: "")
                 paused.isEnabled = false
                 menu.addItem(paused)
+            }
+
+            let copy = NSMenuItem(
+                title: L("menu.copy_track"),
+                action: #selector(copyTrackInfo),
+                keyEquivalent: ""
+            )
+            copy.target = self
+            menu.addItem(copy)
+
+            if status?.artwork?.trackURL != nil {
+                let openTrack = NSMenuItem(
+                    title: L("menu.open_track"),
+                    action: #selector(openCurrentTrack),
+                    keyEquivalent: ""
+                )
+                openTrack.target = self
+                menu.addItem(openTrack)
             }
         } else {
             let idle = NSMenuItem(title: L("menu.no_music"), action: nil, keyEquivalent: "")
@@ -282,7 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quit)
     }
 
-    private func showAlreadyRunningAlert() {
+    @objc private func showAlreadyRunningAlert() {
         let previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.regular)
         if #available(macOS 14.0, *) {
@@ -297,7 +390,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.addButton(withTitle: L("common.ok"))
         alert.runModal()
 
-        NSApp.setActivationPolicy(previousPolicy)
+        if settingsController?.window?.isVisible != true {
+            NSApp.setActivationPolicy(previousPolicy)
+        }
     }
 
     @objc private func toggleEnabled() {
@@ -328,6 +423,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsController?.present()
         if let status = lastStatus {
             settingsController?.update(status: status)
+        }
+    }
+
+    @objc private func copyTrackInfo() {
+        guard let track = lastStatus?.nowPlaying, track.hasTrack else { return }
+        var lines = [track.title]
+        if !track.artist.isEmpty { lines.append(track.artist) }
+        if !track.album.isEmpty { lines.append(track.album) }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lines.joined(separator: " — "), forType: .string)
+    }
+
+    @objc private func openCurrentTrack() {
+        if let url = lastStatus?.artwork?.trackURL {
+            NSWorkspace.shared.open(url)
         }
     }
 

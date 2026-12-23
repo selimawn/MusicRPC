@@ -23,9 +23,12 @@ final class PresenceEngine {
     private let rpc = DiscordRPC()
     private let nowPlayingService = NowPlayingService()
     private let artworkService = ArtworkService()
+    private let playbackMonitor = MusicPlaybackMonitor()
 
     private var timer: Timer?
     private var pollInFlight = false
+    private var pollAgain = false
+    private var playbackChangeWork: DispatchWorkItem?
     private var lastResult: NowPlaying?
     private var currentArtwork: ArtworkInfo?
     private var artworkKey: String?
@@ -85,12 +88,20 @@ final class PresenceEngine {
                 "buttons=\(buttons.count)/\(buttonURLs.count)"
             )
         }
+        playbackMonitor.onChange = { [weak self] in
+            self?.playbackDidChange()
+        }
+        playbackMonitor.start()
         startTimer()
         poll()
     }
 
     func stop(clear: Bool) {
         isRunning = false
+        playbackMonitor.stop()
+        playbackMonitor.onChange = nil
+        playbackChangeWork?.cancel()
+        playbackChangeWork = nil
         timer?.invalidate()
         timer = nil
         pendingWork?.cancel()
@@ -121,25 +132,40 @@ final class PresenceEngine {
         timer = newTimer
     }
 
+    private func playbackDidChange() {
+        playbackChangeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.playbackChangeWork = nil
+            self.poll()
+        }
+        playbackChangeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
     private func poll() {
-        guard prefs.enabled else {
-            if !disabledCleared {
-                disabledCleared = true
-                lastSignature = nil
-                rpc.disconnect(clear: true)
-            }
-            emitStatus()
+        if prefs.enabled {
+            disabledCleared = false
+            connectIfNeeded()
+        } else if !disabledCleared {
+            disabledCleared = true
+            lastSignature = nil
+            rpc.disconnect(clear: true)
+        }
+
+        guard !pollInFlight else {
+            pollAgain = true
             return
         }
-        disabledCleared = false
-
-        connectIfNeeded()
-        guard !pollInFlight else { return }
         pollInFlight = true
         nowPlayingService.fetch { [weak self] result in
             guard let self else { return }
             self.pollInFlight = false
             self.handle(result)
+            if self.pollAgain {
+                self.pollAgain = false
+                self.poll()
+            }
         }
     }
 
@@ -463,6 +489,10 @@ final class PresenceEngine {
 
     private func sendCurrentPresence(force: Bool) {
         guard prefs.enabled, rpc.state == .ready else { return }
+        // Music can report playing/paused before track metadata is readable.
+        if let result = lastResult, (result.state == .playing || result.state == .paused), !result.hasTrack {
+            return
+        }
 
         let activity = buildActivity()
         let signature: String
@@ -540,18 +570,17 @@ final class PresenceEngine {
 
     func preferencesDidChange() {
         lastSignature = nil
+        startTimer()
         if prefs.enabled {
-            startTimer()
             connectIfNeeded(force: true)
             poll()
             refreshArtworkIfNeeded()
             schedulePresence(force: true, delay: 0)
         } else {
-            timer?.invalidate()
-            timer = nil
             pendingWork?.cancel()
             pendingWork = nil
             rpc.disconnect(clear: true)
+            poll()
         }
         emitStatus()
     }
@@ -569,9 +598,9 @@ final class PresenceEngine {
     func refresh() {
         lastSignature = nil
         lastConnectAttempt = .distantPast
+        startTimer()
+        poll()
         if prefs.enabled {
-            startTimer()
-            poll()
             schedulePresence(force: true, delay: 0)
         }
         emitStatus()
@@ -581,10 +610,8 @@ final class PresenceEngine {
         rpc.disconnect(clear: false)
         lastConnectAttempt = .distantPast
         lastSignature = nil
-        if prefs.enabled {
-            startTimer()
-            poll()
-        }
+        startTimer()
+        poll()
         emitStatus()
     }
 

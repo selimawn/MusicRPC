@@ -77,16 +77,6 @@ final class ArtworkService {
 
                 DispatchQueue.main.async { completion(cached.info) }
 
-                if cached.info.artistURL == nil {
-                    if self.inFlight[key] != nil {
-                        self.inFlight[key]?.append(completion)
-                    } else {
-                        self.inFlight[key] = [completion]
-                        self.performLookup(track: track, key: key, needsArtistImage: needsArtistImage)
-                    }
-                    return
-                }
-
                 if needsArtistImage,
                    cached.info.artistImageURL == nil,
                    let artistURL = cached.info.artistURL {

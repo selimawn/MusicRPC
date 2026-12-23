@@ -44,12 +44,64 @@ struct NowPlaying {
     }
 
     var isPlaying: Bool { state == .playing }
-    var hasTrack: Bool { state == .playing || state == .paused }
+    var hasTrack: Bool {
+        (state == .playing || state == .paused) && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var trackKey: String {
         if !persistentID.isEmpty { return "pid:\(persistentID)" }
         if !databaseID.isEmpty && databaseID != "0" { return "db:\(databaseID)" }
         return "meta:\(title)|\(artist)|\(album)".lowercased()
+    }
+}
+
+final class MusicPlaybackMonitor: NSObject {
+    var onChange: (() -> Void)?
+
+    private var started = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(musicDidChange(_:)),
+            name: Notification.Name("com.apple.Music.playerInfo"),
+            object: nil,
+            suspensionBehavior: .deliverImmediately
+        )
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(
+            self,
+            selector: #selector(musicAppDidChange(_:)),
+            name: NSWorkspace.didLaunchApplicationNotification,
+            object: nil
+        )
+        workspace.addObserver(
+            self,
+            selector: #selector(musicAppDidChange(_:)),
+            name: NSWorkspace.didTerminateApplicationNotification,
+            object: nil
+        )
+    }
+
+    func stop() {
+        guard started else { return }
+        started = false
+        DistributedNotificationCenter.default().removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+    }
+
+    @objc private func musicDidChange(_ notification: Notification) {
+        onChange?()
+    }
+
+    @objc private func musicAppDidChange(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              app.bundleIdentifier == "com.apple.Music" else { return }
+        onChange?()
     }
 }
 
@@ -85,14 +137,6 @@ final class NowPlayingService {
 
       if (state === "stopped") return JSON.stringify({ state: "stopped" });
 
-      let track = null;
-      try {
-        track = Music.currentTrack();
-      } catch (e) {
-        return JSON.stringify({ state: "stopped" });
-      }
-      if (!track) return JSON.stringify({ state: "stopped" });
-
       const val = (fn) => {
         try {
           const v = fn();
@@ -102,13 +146,34 @@ final class NowPlayingService {
         }
       };
 
+      let track = null;
+      try {
+        track = Music.currentTrack();
+      } catch (e) {
+        track = null;
+      }
+
+      const position = Number(val(() => Music.playerPosition()) || 0);
+      if (!track) {
+        return JSON.stringify({
+          state: state,
+          title: "",
+          artist: "",
+          album: "",
+          duration: 0,
+          position: position,
+          databaseID: "",
+          persistentID: ""
+        });
+      }
+
       return JSON.stringify({
         state: state,
         title: String(val(() => track.name()) || ""),
         artist: String(val(() => track.artist()) || ""),
         album: String(val(() => track.album()) || ""),
         duration: Number(val(() => track.duration()) || 0),
-        position: Number(val(() => Music.playerPosition()) || 0),
+        position: position,
         databaseID: String(val(() => track.databaseID()) || ""),
         persistentID: String(val(() => track.persistentID()) || "")
       });
@@ -137,6 +202,7 @@ final class NowPlayingService {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-l", "JavaScript", "-e", script]
+        process.standardInput = FileHandle.nullDevice
 
         let outputPipe = Pipe()
         let errorPipe = Pipe()
@@ -149,6 +215,22 @@ final class NowPlayingService {
             return NowPlaying(state: .error, error: "osascript: \(error.localizedDescription)")
         }
 
+        let ioQueue = DispatchQueue.global(qos: .utility)
+        let group = DispatchGroup()
+        var outputData = Data()
+        var errorData = Data()
+
+        group.enter()
+        ioQueue.async {
+            outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+        group.enter()
+        ioQueue.async {
+            errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+
         let pid = process.processIdentifier
         DispatchQueue.global().asyncAfter(deadline: .now() + 12) {
             if process.isRunning { process.terminate() }
@@ -158,9 +240,8 @@ final class NowPlayingService {
         }
 
         process.waitUntilExit()
+        group.wait()
 
-        let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-        let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
         let stdout = String(data: outputData, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let stderr = String(data: errorData, encoding: .utf8)?
@@ -181,7 +262,7 @@ final class NowPlayingService {
               let json = try? JSONSerialization.jsonObject(with: data),
               let object = json as? [String: Any],
               let stateRaw = object["state"] as? String else {
-            return NowPlaying(state: .error, error: "réponse AppleScript invalide")
+            return NowPlaying(state: .error, error: "invalid AppleScript response")
         }
 
         if stateRaw == "automationDenied" {
@@ -190,7 +271,7 @@ final class NowPlayingService {
         if stateRaw == "error" {
             return NowPlaying(
                 state: .error,
-                error: object["error"] as? String ?? "erreur AppleScript"
+                error: object["error"] as? String ?? "AppleScript error"
             )
         }
 

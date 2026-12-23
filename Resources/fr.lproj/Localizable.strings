@@ -13,6 +13,18 @@
 
 "menu.no_music" = "Aucune musique en cours";
 "menu.paused" = "En pause";
+"menu.copy_track" = "Copier le morceau";
+"menu.open_track" = "Ouvrir dans Apple Music";
+"menu.edit" = "Édition";
+"menu.undo" = "Annuler";
+"menu.redo" = "Rétablir";
+"menu.cut" = "Couper";
+"menu.copy" = "Copier";
+"menu.paste" = "Coller";
+"menu.select_all" = "Tout sélectionner";
+"menu.window" = "Fenêtre";
+"menu.close" = "Fermer";
+"menu.miniaturize" = "Réduire";
 "menu.rpc.disabled" = "Rich Presence désactivée";
 "menu.rpc.ready" = "● Connecté à Discord";
 "menu.rpc.connecting" = "○ Connexion à Discord…";

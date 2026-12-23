@@ -48,6 +48,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         window.isReleasedWhenClosed = false
         window.contentView = FlippedView(frame: NSRect(x: 0, y: 0, width: 540, height: 760))
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.minSize = NSSize(width: 520, height: 620)
+        window.styleMask.insert(.resizable)
         window.center()
         super.init(window: window)
         window.delegate = self
@@ -61,11 +63,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
     func present() {
         reload()
-        Log.write(
-            "Réglages: ouverture window=\(window?.frame ?? .zero) " +
-            "content=\(window?.contentView?.frame ?? .zero) " +
-            "subviews=\(window?.contentView?.subviews.count ?? 0)"
-        )
         NSApp.setActivationPolicy(.regular)
         window?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         showWindow(nil)
@@ -76,16 +73,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             NSApp.activate(ignoringOtherApps: true)
         }
         window?.orderFrontRegardless()
-        window?.contentView?.layoutSubtreeIfNeeded()
-        if let content = window?.contentView {
-            let stack = content.subviews.first
-            Log.write(
-                "Réglages: visible=\(window?.isVisible ?? false) key=\(window?.isKeyWindow ?? false) " +
-                "onActiveSpace=\(window?.isOnActiveSpace ?? false) " +
-                "behavior=\(window?.collectionBehavior.rawValue ?? 0) " +
-                "content=\(content.frame) stack=\(stack?.frame ?? .zero) " +
-                "arranged=\((stack as? NSStackView)?.arrangedSubviews.count ?? -1)"
-            )
+        DispatchQueue.main.async { [weak self] in
+            self?.window?.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -107,7 +96,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             mainStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
             mainStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
             mainStack.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
-            mainStack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -22),
+            mainStack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -22),
         ])
 
         mainStack.addArrangedSubview(makeHeader())
@@ -128,7 +117,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         tabView.addTabViewItem(makeLinksTab())
         mainStack.addArrangedSubview(tabView)
         tabView.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
-        tabView.heightAnchor.constraint(equalToConstant: 520).isActive = true
+        tabView.heightAnchor.constraint(greaterThanOrEqualToConstant: 420).isActive = true
+        tabView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        tabView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
 
         let note = makeHint(L("settings.footer_hint"))
         note.maximumNumberOfLines = 4
@@ -174,6 +165,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         let item = NSTabViewItem(identifier: title)
         item.label = title
         let view = FlippedView()
+        view.translatesAutoresizingMaskIntoConstraints = false
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -184,10 +176,24 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -18),
             stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 18),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -18),
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -18),
         ])
         build(stack)
-        item.view = view
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.documentView = view
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            view.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            view.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ])
+        item.view = scroll
         return item
     }
 
@@ -529,7 +535,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         }
 
         statusLabel.stringValue = parts.joined(separator: " · ")
-        statusLabel.toolTip = statusLabel.stringValue
         if status.automationDenied {
             statusLabel.textColor = .systemRed
         } else if status.enabled && status.rpcState == .disconnected {

@@ -13,6 +13,18 @@
 
 "menu.no_music" = "No music playing";
 "menu.paused" = "Paused";
+"menu.copy_track" = "Copy track";
+"menu.open_track" = "Open in Apple Music";
+"menu.edit" = "Edit";
+"menu.undo" = "Undo";
+"menu.redo" = "Redo";
+"menu.cut" = "Cut";
+"menu.copy" = "Copy";
+"menu.paste" = "Paste";
+"menu.select_all" = "Select All";
+"menu.window" = "Window";
+"menu.close" = "Close";
+"menu.miniaturize" = "Minimize";
 "menu.rpc.disabled" = "Rich Presence disabled";
 "menu.rpc.ready" = "● Connected to Discord";
 "menu.rpc.connecting" = "○ Connecting to Discord…";

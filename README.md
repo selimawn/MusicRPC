@@ -8,7 +8,7 @@ Menu bar app macOS qui affiche le morceau en cours dans **Apple Music** sur **Di
 **English** — Native macOS menu bar app that shows the current Apple Music track as Discord Rich Presence. The UI follows the system language (French/English). Build with `make app`, open `build/MusicRPC.app`, allow Automation for Music, and use the ♪ menu for settings.
 
 - App **Swift native**, un seul process, pas d'Electron. Empreinte mesurée : **28 Mo**.
-- Lecture d'Apple Music via `osascript` (JavaScript for Automation).
+- Lecture d'Apple Music via `osascript` (JavaScript for Automation), avec mise à jour immédiate dès que Musique change de morceau ou d'état.
 - RPC Discord en direct sur le socket Unix local.
 - Pochettes + photos d'artiste via l'API iTunes et la page artiste Apple Music. Discord signe les URLs externes lui-même : **aucun token ni secret**.
 - Client ID Discord par défaut : `1579233188771930112` (app « MusicRPC »).
@@ -45,7 +45,7 @@ Tu peux garder l'ID par défaut ou créer ta propre application sur [discord.com
 
 ## Réglages
 
-Menu ♪ → **Réglages…**, `open "musicrpc://settings"`, ou `--settings` au lancement.
+Menu ♪ → **Réglages…**, `open "musicrpc://settings"`, ou `--settings` au lancement. Le menu affiche aussi le morceau en cours, permet de le copier et de l'ouvrir dans Apple Music.
 
 ### Général
 - Activer la Rich Presence
@@ -84,7 +84,8 @@ Les liens `details_url`, `state_url`, `assets.large_url` et `assets.small_url` s
 
 ## Notes
 
-- En pause/arrêté, le polling ralentit à 10 s ; en lecture, il suit l'intervalle choisi.
+- En pause/arrêté, le polling ralentit à 10 s ; en lecture, il suit l'intervalle choisi. Un changement de lecture dans Musique déclenche aussi une mise à jour immédiate.
+- L'icône de la barre des menus n'utilise plus d'infobulle AppKit : sur macOS 27, ces bulles peuvent rester collées à l'écran et suivre la souris. Le morceau en cours reste visible dans le menu ♪.
 - Si l'artwork iTunes échoue, l'app réessaie après 30 s. « Vider le cache des pochettes » force une nouvelle récupération.
 - Une deuxième instance affiche une alerte dans l'app déjà lancée ; un double-clic sur l'app ouvre les réglages.
 - Le journal tourne : `MusicRPC.log`, `.log.1`, `.log.2` (512 Ko max par fichier).
@@ -110,7 +111,7 @@ Copie l'app dans `/Applications`. Active « Lancer au démarrage » depuis le me
 - **« Discord introuvable »** : le client Discord desktop doit tourner. L'app réessaie toutes les 10 s.
 - **Aucune pochette** : l'API iTunes ne trouve pas le morceau (radio, import local, édition rare). Le reste de la présence fonctionne. Utilise « Vider le cache des pochettes ».
 - **Accès à Musique refusé** : Réglages Système → Confidentialité et sécurité → Automatisation → MusicRPC → Musique. Après une recompilation ad-hoc, macOS peut redemander l'autorisation.
-- **Fenêtre réglages** : 540×788, apparaît sur le Space courant (`.canJoinAllSpaces`), passe temporairement l'app en mode régulier (icône dans le Dock) puis revient en menu bar à la fermeture.
+- **Fenêtre réglages** : redimensionnable (minimum 520×620), apparaît sur le Space courant (`.canJoinAllSpaces`), passe temporairement l'app en mode régulier (icône dans le Dock) puis revient en menu bar à la fermeture.
 - **Journal** : menu ♪ → **Ouvrir le journal** (`~/Library/Logs/MusicRPC.log`).
 
 ## Sécurité
